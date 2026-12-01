@@ -637,10 +637,9 @@ export default function App() {
                       Best Storage Tip
                     </strong>
                     <p>{nutrition.storageTip}</p>
-                    </div>
                   </div>
-                );
-              })()}
+                </div>
+              )}
 
               {/* Nutrition & Benefits Breakdown — Always Visible */}
               <div className={`nutri-box animate-in ${isSpoiled ? "reference-mode" : ""}`}>
