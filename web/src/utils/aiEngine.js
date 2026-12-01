@@ -65,7 +65,7 @@ export async function fetchShelfLifeFromBackend(freshnessScore, tempC, humidity)
 }
 
 export function formatShelfLife(hours, freshnessScore) {
-  if (freshnessScore < 25 || hours <= 0) {
+  if (freshnessScore < 40 || hours <= 0) {
     return { hours: 0, label: "Expired (0 hrs)", status: "discard" };
   }
 
@@ -76,10 +76,8 @@ export function formatShelfLife(hours, freshnessScore) {
     label = remH > 0 ? `${days} Days ${remH} Hrs` : `${days} Days`;
   }
 
-  let status = "safe";
-  if (freshnessScore < 40 || hours < 6) status = "discard";
-  else if (freshnessScore < 75 || hours < 36) status = "smoothie";
-
+  // Align safety verdict strictly with Freshness Score so 99% fresh fruit at 30°C never says 'Ripening'
+  const status = freshnessScore >= 75 ? "safe" : "smoothie";
   return { hours, label, status };
 }
 

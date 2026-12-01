@@ -144,17 +144,19 @@ export default function App() {
   const handleFileChange = (file) => {
     if (!file) return;
     setSelectedFile(file);
-    setImageUrl(URL.createObjectURL(file));
+    setAnalyzing(true);
     setHeatmapUrl(null);
     setResult(null);
     setSelectedIdx(0);
     setShelfLife(null);
+    setImageUrl(URL.createObjectURL(file));
   };
 
   const handleReset = () => {
     setSelectedFile(null);
     setImageUrl(null);
     setHeatmapUrl(null);
+    setAnalyzing(false);
     setResult(null);
     setSelectedIdx(0);
     setShelfLife(null);
@@ -325,7 +327,10 @@ export default function App() {
               type="file"
               accept="image/*"
               hidden
-              onChange={(e) => handleFileChange(e.target.files[0])}
+              onChange={(e) => {
+                handleFileChange(e.target.files[0]);
+                e.target.value = "";
+              }}
             />
           </div>
 
@@ -343,6 +348,7 @@ export default function App() {
                 </button>
                 <div className="preview-media-wrap">
                   <img
+                    key={imageUrl}
                     ref={imgRef}
                     src={imageUrl}
                     alt="Uploaded fruit"
@@ -409,6 +415,8 @@ export default function App() {
                     ? "Running AI spot & freshness detection..."
                     : isMulti
                     ? `Multi-Fruit Scan (${result.items.length} items — click a fruit or expand)`
+                    : activeItem?.freshnessScore >= 80
+                    ? "Spot Check (No spoilage detected — clean fruit)"
                     : "Spot Check (red = bruised or aging areas on fruit)"}
                 </div>
               </div>
@@ -501,8 +509,9 @@ export default function App() {
               <h2>3. Freshness &amp; Health Report</h2>
               <p>Shelf-life countdown, food safety guidance &amp; nutrient breakdown</p>
             </div>
-            {shelfLife && (
+            {shelfLife && !analyzing && (
               <span className={`pill ${statusMeta[shelfLife.status].pill}`}>
+                {isMulti ? `#${activeItem.index} • ` : ""}
                 {isSpoiled ? "Spoiled" : shelfLife.status === "smoothie" ? "Ripening" : "Fresh"}
               </span>
             )}
