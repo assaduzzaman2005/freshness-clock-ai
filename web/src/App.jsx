@@ -674,7 +674,7 @@ export default function App() {
                 </div>
               </div>
 
-              {/* Detailed Health Risk Alert (for Spoiled) OR Storage Tip (for Fresh/Ripening) */}
+              {/* Detailed Health Risk Alert (Spoiled), Consume-Soon Note (Ripening), OR Storage Tip (Fresh) */}
               {isSpoiled ? (
                 <div
                   className="advice-banner"
@@ -690,6 +690,26 @@ export default function App() {
                       Health Risk &amp; Disease Warning
                     </strong>
                     <p>{nutrition.spoilageRisk}</p>
+                  </div>
+                </div>
+              ) : shelfLife.status === "smoothie" ? (
+                <div
+                  className="advice-banner"
+                  style={{
+                    background: "#fff7ed",
+                    border: "1px solid #fed7aa",
+                    color: "#9a3412",
+                  }}
+                >
+                  <AlertTriangle size={18} style={{ flexShrink: 0, marginTop: 2 }} />
+                  <div>
+                    <strong style={{ display: "block", marginBottom: 2 }}>
+                      Preparation &amp; Safety Advice
+                    </strong>
+                    <p>
+                      Aging signs detected — inspect closely, trim away any bruised spots, and use
+                      soon in cooked or blended recipes rather than storing long-term.
+                    </p>
                   </div>
                 </div>
               ) : (

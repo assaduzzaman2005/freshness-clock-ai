@@ -230,16 +230,19 @@ def detect_fruits_yolo(pil_img: Image.Image):
         if not any(box_containment(d["box"], k["box"]) >= 0.75 for k in cleaned):
             cleaned.append(d)
 
-    # Step D: In multi-fruit piles (>= 5 items), filter tiny heavily-occluded background slivers
+    # Step D: In multi-fruit piles (>= 5 items), filter only tiny occluded background slivers
     if len(cleaned) >= 5:
         med_area = float(np.median([(d["box"][2] - d["box"][0]) * (d["box"][3] - d["box"][1]) for d in cleaned]))
         cleaned = [
             d for d in cleaned
-            if ((d["box"][2] - d["box"][0]) * (d["box"][3] - d["box"][1])) >= med_area * 0.30
-            and (d["yolo_conf"] >= 0.22 or d["yolo_conf"] == 0.0)
+            if ((d["box"][2] - d["box"][0]) * (d["box"][3] - d["box"][1])) >= med_area * 0.22
+            and not (
+                ((d["box"][2] - d["box"][0]) * (d["box"][3] - d["box"][1])) < med_area * 0.45
+                and 0.0 < d["yolo_conf"] < 0.22
+            )
         ]
 
-    # Consensus Fruit Smoothing for uniform piles (if >=80% high-conf boxes agree on 1 fruit, fix ambiguous low-conf boxes)
+    # Consensus Fruit Smoothing for uniform grids/piles
     high_conf_votes = [d["yolo_fruit"] for d in cleaned if d["yolo_fruit"] and d["yolo_conf"] >= 0.45]
     if len(high_conf_votes) >= 3:
         top_fruit = max(set(high_conf_votes), key=high_conf_votes.count)
@@ -247,60 +250,108 @@ def detect_fruits_yolo(pil_img: Image.Image):
             for d in cleaned:
                 if d["yolo_conf"] < 0.40:
                     d["yolo_fruit"] = top_fruit
+                    d["yolo_conf"] = 0.55
 
     cleaned.sort(key=lambda d: -d["yolo_conf"])
     cleaned = cleaned[:30]
     return sort_reading_order(cleaned)
 
 
-def compute_peel_health_score(crop_rgb: np.ndarray, fruit: str) -> float:
+def evaluate_peel_and_texture(crop_rgb: np.ndarray, fruit: str):
     """
-    Computes an objective HSV surface peel freshness score (0-100) while ignoring
-    pure black shadows (V < 35) and bright white studio backgrounds (S < 25 & V > 215).
-    Prevents dark studio backgrounds from making vibrant fresh oranges look rotten,
-    and accurately detects brown spots/mold on bananas, oranges, and apples!
+    Border-aware foreground extraction + HSV peel health + Sobel wrinkle/necrosis
+    analysis across Apple, Banana, and Orange.
+    - On light backgrounds, pitch-black shriveled pixels ARE fruit (100% rotten!), not background.
+    - On dark backgrounds, pitch-black background shadows are excluded so fresh oranges stay fresh.
     """
+    h, w = crop_rgb.shape[:2]
     hsv = cv2.cvtColor(crop_rgb, cv2.COLOR_RGB2HSV)
-    h_ch, s_ch, v_ch = hsv[:, :, 0], hsv[:, :, 1], hsv[:, :, 2]
+    h_ch = hsv[:, :, 0].astype(np.float32)
+    s_ch = hsv[:, :, 1].astype(np.float32)
+    v_ch = hsv[:, :, 2].astype(np.float32)
 
-    # Foreground fruit pixel mask (exclude pitch-black background & stark white studio background)
-    fg = (v_ch >= 38) & ~((s_ch < 28) & (v_ch > 215))
+    bw_px = max(2, int(min(h, w) * 0.06))
+    border_rgb = np.concatenate([
+        crop_rgb[:bw_px, :, :].reshape(-1, 3),
+        crop_rgb[-bw_px:, :, :].reshape(-1, 3),
+        crop_rgb[:, :bw_px, :].reshape(-1, 3),
+        crop_rgb[:, -bw_px:, :].reshape(-1, 3),
+    ], axis=0)
+    bg_med = np.median(border_rgb, axis=0)
+    bg_is_dark = float(np.mean(bg_med)) < 65.0
+    bg_is_light = float(np.mean(bg_med)) > 195.0
+
+    rgb_diff = np.linalg.norm(crop_rgb.astype(np.float32) - bg_med.astype(np.float32), axis=-1)
+    if bg_is_light:
+        fg = (rgb_diff > 26.0) & ~((s_ch < 25) & (v_ch > 218))
+    elif bg_is_dark:
+        fg = (v_ch >= 42) & (rgb_diff > 24.0)
+    else:
+        yy, xx = np.ogrid[:h, :w]
+        ell = (((xx - w / 2.0) / (w * 0.42)) ** 2 + ((yy - h / 2.0) / (h * 0.42)) ** 2) <= 1.0
+        fg = ell & ~((s_ch < 22) & (v_ch > 225))
+
+    kernel = cv2.getStructuringElement(cv2.MORPH_ELLIPSE, (5, 5))
+    fg_eroded = cv2.erode(fg.astype(np.uint8), kernel) > 0
+    if int(np.sum(fg_eroded)) >= 100:
+        fg = fg_eroded
+
     fg_count = int(np.sum(fg))
-    if fg_count < 80:
-        return 50.0
+    if fg_count < 60:
+        return 50.0, 0.0, bg_is_light
 
     fh, fs, fv = h_ch[fg], s_ch[fg], v_ch[fg]
 
+    # Check localized dark wormholes / puncture bruises inside fruit interior
+    interior = cv2.erode(fg.astype(np.uint8), cv2.getStructuringElement(cv2.MORPH_ELLIPSE, (11, 11))) > 0
+    has_wormhole = False
+    if int(np.sum(interior)) > 80:
+        dark_hole_px = int(np.sum(v_ch[interior] < 68.0))
+        if dark_hole_px >= max(18, int(np.sum(interior) * 0.012)):
+            has_wormhole = True
+
+    # Surface shriveling / wrinkle roughness inside fruit interior
+    gray = cv2.cvtColor(crop_rgb, cv2.COLOR_RGB2GRAY)
+    gray_blur = cv2.GaussianBlur(gray, (3, 3), 0)
+    gx = cv2.Sobel(gray_blur, cv2.CV_32F, 1, 0, ksize=3)
+    gy = cv2.Sobel(gray_blur, cv2.CV_32F, 0, 1, ksize=3)
+    grad_mag = np.sqrt(gx ** 2 + gy ** 2)
+    wrinkle_density = float(np.mean(grad_mag[interior] > 28.0)) if int(np.sum(interior)) > 50 else 0.0
+
+    hole_penalty = 28.0 if has_wormhole else 0.0
+
     if fruit == "Orange":
-        # Vibrant orange/yellow citrus peel/flesh: H in [5..28], good saturation & brightness
-        vibrant = (fh >= 5) & (fh <= 28) & (fs >= 85) & (fv >= 95)
-        # Mold (greenish/grayish low-sat or dark brown/black rot on fruit)
-        rotten_px = ((fv < 80) & (fs < 140)) | ((fh >= 35) & (fh <= 95) & (fs >= 40)) | ((fs < 55) & (fv < 155))
-        vib_ratio = float(np.sum(vibrant)) / fg_count
-        rot_ratio = float(np.sum(rotten_px)) / fg_count
-        score = 85.0 * vib_ratio + 25.0 * (1.0 - rot_ratio) - 110.0 * rot_ratio
-        return float(np.clip(score * 1.05, 0.0, 100.0))
+        healthy = (fh >= 5) & (fh <= 28) & (fs >= 85) & (fv >= 95)
+        necrotic = ((fv < 75) & (fs < 140)) | ((fh >= 35) & (fh <= 105) & (fs >= 35)) | ((fs < 50) & (fv < 155))
+        h_ratio = float(np.sum(healthy)) / fg_count
+        n_ratio = float(np.sum(necrotic)) / fg_count
+        score = 92.0 * h_ratio + 15.0 * (1.0 - n_ratio) - 125.0 * n_ratio - 25.0 * max(0.0, wrinkle_density - 0.35) - hole_penalty
+        return float(np.clip(score, 0.0, 100.0)), n_ratio + (0.25 if has_wormhole else 0.0), bg_is_light
 
     if fruit == "Banana":
-        # Fresh yellow or green banana peel: H in [18..75], S >= 55, V >= 105
-        fresh_peel = (fh >= 18) & (fh <= 75) & (fs >= 55) & (fv >= 105)
-        # Brown/black sugar spots or rotten peel: V < 95 or brownish H in [5..18] with lower V
-        dark_rot = (fv < 90) | ((fh < 18) & (fv < 150) & (fs >= 45))
-        fresh_ratio = float(np.sum(fresh_peel)) / fg_count
-        rot_ratio = float(np.sum(dark_rot)) / fg_count
-        score = 100.0 * fresh_ratio - 95.0 * rot_ratio + 15.0
-        return float(np.clip(score, 0.0, 100.0))
+        healthy = (fh >= 17) & (fh <= 75) & (fs >= 55) & (fv >= 110)
+        necrotic = (fv < 92) | ((fh < 17) & (fv < 155) & (fs >= 40))
+        h_ratio = float(np.sum(healthy)) / fg_count
+        n_ratio = float(np.sum(necrotic)) / fg_count
+        score = 98.0 * h_ratio + 10.0 * (1.0 - n_ratio) - 115.0 * n_ratio
+        return float(np.clip(score, 0.0, 100.0)), n_ratio, bg_is_light
 
-    # Apple (red, green, or yellow-blush vs dull brown/black rot)
-    bright_apple = (
-        (((fh <= 12) | (fh >= 165)) & (fs >= 65) & (fv >= 85))  # Red apple
-        | ((fh >= 22) & (fh <= 80) & (fs >= 55) & (fv >= 95))   # Green/yellow apple
-    )
-    dull_brown = ((fh >= 8) & (fh <= 24) & (fv < 145) & (fs < 165)) | (fv < 75)
-    fresh_ratio = float(np.sum(bright_apple)) / fg_count
-    rot_ratio = float(np.sum(dull_brown)) / fg_count
-    score = 95.0 * fresh_ratio - 90.0 * rot_ratio + 20.0
-    return float(np.clip(score, 0.0, 100.0))
+    # Apple: red, yellow-gold, or green vs dark charcoal/brown rot + surface shriveling
+    healthy_red = ((fh <= 11) | (fh >= 165)) & (fs >= 65) & (fv >= 95)
+    healthy_yellow_green = (fh >= 18) & (fh <= 80) & (fs >= 55) & (fv >= 125)
+    healthy_blush = (fh > 11) & (fh < 18) & (fs >= 70) & (fv >= 145)
+    healthy = healthy_red | healthy_yellow_green | healthy_blush
+
+    black_rot = fv < 85
+    brown_rot = ((fh >= 5) & (fh <= 25) & (fv < 145) & (fs < 175)) | ((fs < 55) & (fv < 135))
+    necrotic = black_rot | brown_rot
+
+    h_ratio = float(np.sum(healthy)) / fg_count
+    n_ratio = float(np.sum(necrotic)) / fg_count
+    wrinkle_penalty = 55.0 * max(0.0, wrinkle_density - 0.18)
+
+    score = 96.0 * h_ratio + 12.0 * (1.0 - n_ratio) - 110.0 * n_ratio - wrinkle_penalty - hole_penalty
+    return float(np.clip(score, 0.0, 100.0)), n_ratio + wrinkle_density * 0.5 + (0.25 if has_wormhole else 0.0), bg_is_light
 
 
 def classify_fruit_crop(
@@ -312,7 +363,7 @@ def classify_fruit_crop(
     yolo_conf: float = 0.0,
 ):
     """
-    Fuses YOLOv8 object identity + MobileNetV2 CNN freshness + HSV Peel Health check.
+    Fuses YOLOv8 object identity + MobileNetV2 CNN freshness + Border-Aware Peel & Texture Veto.
     """
     cnn_fruit_scores = {"Apple": 0.0, "Banana": 0.0, "Orange": 0.0}
     for i, c in enumerate(CLASS_NAMES):
@@ -340,17 +391,22 @@ def classify_fruit_crop(
     else:
         cnn_score = (f_prob / (f_prob + r_prob + 1e-6)) * 100.0
 
-    # Objective HSV Peel Health verification (prevents dark background shadow false-positives!)
-    peel_score = compute_peel_health_score(crop_uint8, fruit)
+    peel_score, rot_signal, bg_is_light = evaluate_peel_and_texture(crop_uint8, fruit)
 
-    if fruit == "Orange" and peel_score >= 76.0 and cnn_score < 65.0:
-        # Vibrant clean orange in dark studio lighting — override shadow false-rotten!
-        freshness_score = int(round(0.25 * cnn_score + 0.75 * peel_score))
-    elif fruit == "Banana" and peel_score < 68.0 and cnn_score > 85.0:
-        # Heavily brown-spotted banana — reflect visible peel spots accurately
-        freshness_score = int(round(0.45 * cnn_score + 0.55 * peel_score))
+    # 1. Hard Food-Safety Veto: Severe rot/charcoal/mold/shriveling can NEVER be masked by CNN hallucination!
+    if peel_score < 35.0 or rot_signal >= 0.55:
+        freshness_score = int(round(min(cnn_score, peel_score)))
+    # 2. Moderate aging/wrinkling/wormholes/brown spots -> cap in Ripening or Spoiled band
+    elif peel_score < 72.0 or rot_signal >= 0.28:
+        blended = 0.35 * cnn_score + 0.65 * peel_score
+        freshness_score = int(round(min(blended, 70.0)))
+    # 3. Clean vibrant smooth fruit (override dark-shadow CNN false-rotten, or clean blush apple)
+    elif peel_score >= 86.0 and rot_signal < 0.22:
+        freshness_score = int(round(0.15 * cnn_score + 0.85 * peel_score))
+    elif not bg_is_light and peel_score >= 76.0 and rot_signal < 0.26 and cnn_score < 65.0:
+        freshness_score = int(round(0.20 * cnn_score + 0.80 * peel_score))
     else:
-        freshness_score = int(round(0.72 * cnn_score + 0.28 * peel_score))
+        freshness_score = int(round(0.65 * cnn_score + 0.35 * peel_score))
 
     freshness_score = int(np.clip(freshness_score, 0, 100))
     pred_class = CLASS_NAMES[fresh_idx] if freshness_score >= 50 else CLASS_NAMES[rotten_idx]
