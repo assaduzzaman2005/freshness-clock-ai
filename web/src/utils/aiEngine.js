@@ -134,11 +134,18 @@ function estimateFromPixels(imgElement) {
 }
 
 /**
- * Generates an Explainable AI Spot Check overlay on a Canvas.
+ * Offline fallback Spot Check overlay on a Canvas.
+ * Preserves exact aspect ratio and ignores dark/gray/white backgrounds so
+ * only brownish/bruised spots inside the central fruit area are highlighted.
  */
 export function drawSpoilageHeatmap(imgElement, canvasElement) {
-  const w = 280;
-  const h = 280;
+  const maxDim = 280;
+  const natW = imgElement.naturalWidth || 280;
+  const natH = imgElement.naturalHeight || 280;
+  const scale = Math.min(maxDim / natW, maxDim / natH, 1);
+  const w = Math.max(1, Math.round(natW * scale));
+  const h = Math.max(1, Math.round(natH * scale));
+
   canvasElement.width = w;
   canvasElement.height = h;
   const ctx = canvasElement.getContext("2d");
@@ -147,14 +154,35 @@ export function drawSpoilageHeatmap(imgElement, canvasElement) {
   const imgData = ctx.getImageData(0, 0, w, h);
   const d = imgData.data;
 
-  for (let i = 0; i < d.length; i += 4) {
-    const r = d[i], g = d[i + 1], b = d[i + 2];
-    if (r > 235 && g > 235 && b > 235) continue;
-    const isSpoiled = (r < 95 && g < 80 && b < 70) || (r > 60 && r < 130 && g < 85 && b < 55);
-    if (isSpoiled) {
-      d[i] = Math.min(255, r + 150);
-      d[i + 1] = Math.max(0, g - 30);
-      d[i + 2] = Math.max(0, b - 40);
+  const cx = w / 2;
+  const cy = h / 2;
+  const rx = w * 0.34;
+  const ry = h * 0.34;
+
+  for (let y = 0; y < h; y++) {
+    for (let x = 0; x < w; x++) {
+      // Only inspect central fruit region (ignore outer background)
+      const normDist = ((x - cx) / rx) ** 2 + ((y - cy) / ry) ** 2;
+      if (normDist > 1.0) continue;
+
+      const idx = (y * w + x) * 4;
+      const r = d[idx], g = d[idx + 1], b = d[idx + 2];
+
+      const maxC = Math.max(r, g, b);
+      const minC = Math.min(r, g, b);
+      const sat = maxC === 0 ? 0 : (maxC - minC) / maxC;
+
+      // Ignore neutral gray/black/white background pixels (low saturation)
+      if (sat < 0.14 || maxC < 45 || minC > 220) continue;
+
+      // Highlight warm dark-brown / bruised spots on fruit surface
+      const isBrownSpot = r > g && r > b && r >= 55 && r <= 155 && g >= 35 && g <= 115 && b <= 95;
+      if (isBrownSpot) {
+        const blend = 0.55 * (1 - normDist * 0.5);
+        d[idx] = Math.min(255, Math.round(r * (1 - blend) + 239 * blend));
+        d[idx + 1] = Math.round(g * (1 - blend) + 45 * blend);
+        d[idx + 2] = Math.round(b * (1 - blend) + 35 * blend);
+      }
     }
   }
   ctx.putImageData(imgData, 0, 0);

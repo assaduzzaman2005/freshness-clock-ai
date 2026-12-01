@@ -31,6 +31,7 @@ export default function App() {
   // Image & Analysis State
   const [selectedFile, setSelectedFile] = useState(null);
   const [imageUrl, setImageUrl] = useState(null);
+  const [heatmapUrl, setHeatmapUrl] = useState(null);
   const [analyzing, setAnalyzing] = useState(false);
   const [result, setResult] = useState(null);
   const [shelfLife, setShelfLife] = useState(null);
@@ -67,6 +68,7 @@ export default function App() {
     if (!file) return;
     setSelectedFile(file);
     setImageUrl(URL.createObjectURL(file));
+    setHeatmapUrl(null);
     setResult(null);
     setShelfLife(null);
   };
@@ -74,6 +76,7 @@ export default function App() {
   const handleReset = () => {
     setSelectedFile(null);
     setImageUrl(null);
+    setHeatmapUrl(null);
     setResult(null);
     setShelfLife(null);
     if (fileInputRef.current) fileInputRef.current.value = "";
@@ -92,7 +95,9 @@ export default function App() {
       setResult(pred);
       setShelfLife(sl);
 
-      if (heatmapRef.current) {
+      if (pred.heatmapUrl) {
+        setHeatmapUrl(pred.heatmapUrl);
+      } else if (heatmapRef.current) {
         drawSpoilageHeatmap(imgRef.current, heatmapRef.current);
       }
 
@@ -250,9 +255,13 @@ export default function App() {
                 <div className="preview-caption">Your Photo</div>
               </div>
               <div className="preview-card">
-                <canvas ref={heatmapRef} />
+                {heatmapUrl ? (
+                  <img src={heatmapUrl} alt="AI Spot Check Grad-CAM" />
+                ) : (
+                  <canvas ref={heatmapRef} />
+                )}
                 <div className="preview-caption">
-                  Spot Check (red = bruised or aging areas)
+                  Spot Check (red = bruised or aging areas on fruit)
                 </div>
               </div>
             </div>
