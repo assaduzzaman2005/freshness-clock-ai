@@ -85,6 +85,60 @@ input {
   animation: spinSlow 1.4s linear infinite;
 }
 
+/* Branded Freshness Clock Loader */
+@keyframes clockHandSpin {
+  from { transform: rotate(0deg); }
+  to { transform: rotate(360deg); }
+}
+
+@keyframes haloPulse {
+  0%, 100% { transform: scale(1); opacity: 0.45; }
+  50% { transform: scale(1.16); opacity: 0.15; }
+}
+
+.fc-loader-wrap {
+  display: inline-flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+}
+
+.fc-clock-svg {
+  overflow: visible;
+}
+
+.fc-clock-halo {
+  transform-origin: 32px 32px;
+  animation: haloPulse 1.8s ease-in-out infinite;
+}
+
+.fc-hand-fast {
+  transform-origin: 32px 32px;
+  animation: clockHandSpin 1.2s linear infinite;
+}
+
+.fc-hand-slow {
+  transform-origin: 32px 32px;
+  animation: clockHandSpin 4.8s linear infinite;
+}
+
+.preview-scanning {
+  width: 100%;
+  min-height: 155px;
+  border-radius: 8px;
+  background: linear-gradient(135deg, #f0fdf4 0%, #f8faf8 100%);
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  padding: 16px 10px;
+  color: var(--green-text);
+  font-size: 0.8rem;
+  font-weight: 600;
+}
+
 /* Fluid Container (320px phones up to 2560px ultrawide monitors) */
 .app-shell {
   width: 100%;

@@ -27,6 +27,62 @@ import {
 } from "./utils/aiEngine";
 import { getDynamicNutrition } from "./data/nutritionData";
 
+function FreshnessClockLoader({ size = 56, spinning = true }) {
+  return (
+    <svg
+      width={size}
+      height={size}
+      viewBox="0 0 64 64"
+      fill="none"
+      className="fc-clock-svg"
+      aria-hidden="true"
+    >
+      {/* Soft pulsing outer halo when analyzing */}
+      {spinning && (
+        <circle
+          cx="32"
+          cy="32"
+          r="28"
+          fill="#dcfce7"
+          className="fc-clock-halo"
+        />
+      )}
+      {/* Brand organic green badge */}
+      <rect x="8" y="8" width="48" height="48" rx="14" fill="#16a34a" />
+      {/* Clock dial */}
+      <circle cx="32" cy="33" r="15" stroke="#ffffff" strokeWidth="2.6" />
+      {/* Leaf accent on top-right of dial */}
+      <path
+        d="M39 16c3.5-4.5 9.5-5 12-2.2-2.2 4.8-7 6.5-12 2.2z"
+        fill="#86efac"
+      />
+      {/* Hour hand */}
+      <line
+        x1="32"
+        y1="33"
+        x2="32"
+        y2="24"
+        stroke="#ffffff"
+        strokeWidth="2.8"
+        strokeLinecap="round"
+        className={spinning ? "fc-hand-slow" : ""}
+      />
+      {/* Minute hand */}
+      <line
+        x1="32"
+        y1="33"
+        x2="40"
+        y2="33"
+        stroke="#bbf7d0"
+        strokeWidth="2.4"
+        strokeLinecap="round"
+        className={spinning ? "fc-hand-fast" : ""}
+      />
+      <circle cx="32" cy="33" r="2.2" fill="#ffffff" />
+    </svg>
+  );
+}
+
 export default function App() {
   const [backendOnline, setBackendOnline] = useState(false);
 
@@ -310,8 +366,13 @@ export default function App() {
                     <Maximize2 size={15} />
                   </button>
                 )}
-                <div className="preview-media-wrap">
-                  {heatmapUrl ? (
+                <div className="preview-media-wrap" style={{ width: "100%" }}>
+                  {analyzing ? (
+                    <div className="preview-scanning">
+                      <FreshnessClockLoader size={46} spinning={true} />
+                      <span>Scanning fruit...</span>
+                    </div>
+                  ) : heatmapUrl ? (
                     <>
                       <img
                         src={heatmapUrl}
@@ -344,7 +405,9 @@ export default function App() {
                   )}
                 </div>
                 <div className="preview-caption">
-                  {isMulti
+                  {analyzing
+                    ? "Running AI spot & freshness detection..."
+                    : isMulti
                     ? `Multi-Fruit Scan (${result.items.length} items — click a fruit or expand)`
                     : "Spot Check (red = bruised or aging areas on fruit)"}
                 </div>
@@ -447,16 +510,14 @@ export default function App() {
 
           {!result || !shelfLife ? (
             <div className="empty-state">
-              <Clock
-                size={38}
-                color="#16a34a"
-                className={analyzing ? "spin-icon" : ""}
-                style={{ marginBottom: 10 }}
-              />
+              <div className="fc-loader-wrap" style={{ marginBottom: 12 }}>
+                <FreshnessClockLoader size={62} spinning={analyzing} />
+              </div>
               <h3>{analyzing ? "Analyzing your photo..." : "Waiting for a fruit photo"}</h3>
               <p>
-                Upload an Apple, Banana, or Orange photo on the left to check its freshness,
-                remaining shelf-life, safety alerts, and nutritional benefits.
+                {analyzing
+                  ? "Detecting fruits, checking freshness score, shelf-life & nutrition..."
+                  : "Upload an Apple, Banana, or Orange photo on the left to check its freshness, remaining shelf-life, safety alerts, and nutritional benefits."}
               </p>
             </div>
           ) : (
