@@ -461,13 +461,47 @@ export default function App() {
             </div>
           ) : (
             <div className="animate-in">
-              {/* Multi-Fruit Interactive Selector (when 2+ fruits are detected) */}
-              {isMulti && (
-                <div className="multi-strip">
-                  <div className="multi-strip-title">
-                    Detected {result.items.length} Fruits — Click any item to inspect details:
-                  </div>
-                  <div className="multi-grid">
+              {/* Multi-Fruit Interactive Selector + Overall Summary (when 2+ fruits are detected) */}
+              {isMulti && (() => {
+                const freshCount = result.items.filter((i) => i.freshnessScore >= 75).length;
+                const soonCount = result.items.filter(
+                  (i) => i.freshnessScore >= 40 && i.freshnessScore < 75
+                ).length;
+                const spoiledCount = result.items.filter((i) => i.freshnessScore < 40).length;
+                return (
+                  <div className="multi-strip">
+                    <div
+                      className="multi-strip-title"
+                      style={{
+                        display: "flex",
+                        flexWrap: "wrap",
+                        justifyContent: "space-between",
+                        alignItems: "center",
+                        gap: 8,
+                      }}
+                    >
+                      <span>
+                        Detected {result.items.length} Fruits — Click any item to inspect:
+                      </span>
+                      <span style={{ display: "inline-flex", gap: 6, flexWrap: "wrap" }}>
+                        {freshCount > 0 && (
+                          <span className="pill pill-green" style={{ padding: "2px 8px" }}>
+                            {freshCount} Fresh
+                          </span>
+                        )}
+                        {soonCount > 0 && (
+                          <span className="pill pill-amber" style={{ padding: "2px 8px" }}>
+                            {soonCount} Use Soon
+                          </span>
+                        )}
+                        {spoiledCount > 0 && (
+                          <span className="pill pill-red" style={{ padding: "2px 8px" }}>
+                            {spoiledCount} Spoiled
+                          </span>
+                        )}
+                      </span>
+                    </div>
+                    <div className="multi-grid">
                     {result.items.map((item, idx) => {
                       const itemStatus =
                         item.freshnessScore >= 75
@@ -500,9 +534,10 @@ export default function App() {
                         </button>
                       );
                     })}
+                    </div>
                   </div>
-                </div>
-              )}
+                );
+              })()}
 
               {/* Top 3 Key Metric Tiles */}
               <div className="summary-row">
@@ -602,9 +637,10 @@ export default function App() {
                       Best Storage Tip
                     </strong>
                     <p>{nutrition.storageTip}</p>
+                    </div>
                   </div>
-                </div>
-              )}
+                );
+              })()}
 
               {/* Nutrition & Benefits Breakdown — Always Visible */}
               <div className={`nutri-box animate-in ${isSpoiled ? "reference-mode" : ""}`}>
