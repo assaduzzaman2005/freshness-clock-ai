@@ -1,0 +1,16 @@
+# Node / Vite
+node_modules/
+web/dist/
+.vercel
+
+# Python
+__pycache__/
+*.pyc
+.venv/
+venv/
+
+# Environment / OS
+.env
+.env.local
+.DS_Store
+Thumbs.db

@@ -1,0 +1,617 @@
+import React, { useState, useEffect, useRef } from "react";
+import {
+  Clock,
+  Upload,
+  CheckCircle2,
+  AlertTriangle,
+  XCircle,
+  Thermometer,
+  Droplets,
+  Leaf,
+  ChevronDown,
+  ChevronUp,
+  HeartPulse,
+  ShieldAlert,
+  Sparkles,
+  RotateCcw,
+  Flame,
+  Info,
+  History,
+  Trash2,
+} from "lucide-react";
+import {
+  checkBackendHealth,
+  analyzeFruitFile,
+  fetchShelfLifeFromBackend,
+  formatShelfLife,
+  drawSpoilageHeatmap,
+} from "./utils/aiEngine";
+import { getDynamicNutrition } from "./data/nutritionData";
+
+export default function App() {
+  const [backendOnline, setBackendOnline] = useState(false);
+
+  // Image & Analysis State
+  const [selectedFile, setSelectedFile] = useState(null);
+  const [imageUrl, setImageUrl] = useState(null);
+  const [analyzing, setAnalyzing] = useState(false);
+  const [result, setResult] = useState(null);
+  const [shelfLife, setShelfLife] = useState(null);
+
+  // Collapsible nutrition for spoiled items (hidden by default when spoiled)
+  const [showRefNutrition, setShowRefNutrition] = useState(false);
+
+  // Recent Scan History
+  const [history, setHistory] = useState([]);
+
+  // Storage Conditions (default: Counter / Room Temp)
+  const [storageMode, setStorageMode] = useState("room");
+  const [tempC, setTempC] = useState(30);
+  const [humidity, setHumidity] = useState(75);
+
+  const imgRef = useRef(null);
+  const heatmapRef = useRef(null);
+  const fileInputRef = useRef(null);
+
+  useEffect(() => {
+    checkBackendHealth().then((ok) => setBackendOnline(ok));
+  }, []);
+
+  // Re-query Random Forest Regressor whenever storage sliders change
+  useEffect(() => {
+    if (!result) return;
+    let active = true;
+    fetchShelfLifeFromBackend(result.freshnessScore, tempC, humidity).then((sl) => {
+      if (active) setShelfLife(sl);
+    });
+    return () => {
+      active = false;
+    };
+  }, [result, tempC, humidity]);
+
+  const handleFileChange = (file) => {
+    if (!file) return;
+    setSelectedFile(file);
+    setImageUrl(URL.createObjectURL(file));
+    setResult(null);
+    setShelfLife(null);
+    setShowRefNutrition(false);
+  };
+
+  const handleReset = () => {
+    setSelectedFile(null);
+    setImageUrl(null);
+    setResult(null);
+    setShelfLife(null);
+    setShowRefNutrition(false);
+    if (fileInputRef.current) fileInputRef.current.value = "";
+  };
+
+  const runAnalysis = async () => {
+    if (!imgRef.current || !selectedFile) return;
+    setAnalyzing(true);
+    try {
+      const pred = await analyzeFruitFile(selectedFile, imgRef.current, tempC, humidity);
+      const sl =
+        typeof pred.remainingHours === "number"
+          ? formatShelfLife(pred.remainingHours, pred.freshnessScore)
+          : await fetchShelfLifeFromBackend(pred.freshnessScore, tempC, humidity);
+
+      setResult(pred);
+      setShelfLife(sl);
+      // Collapse nutrition by default if the fruit is spoiled
+      setShowRefNutrition(sl.status !== "discard");
+
+      if (heatmapRef.current) {
+        drawSpoilageHeatmap(imgRef.current, heatmapRef.current);
+      }
+
+      // Add to recent history (keep latest 6)
+      setHistory((prev) => [
+        {
+          id: Date.now(),
+          thumb: imageUrl,
+          fruit: pred.fruit,
+          freshnessScore: pred.freshnessScore,
+          status: sl.status,
+          label: sl.label,
+          time: new Date().toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" }),
+        },
+        ...prev.slice(0, 5),
+      ]);
+    } finally {
+      setAnalyzing(false);
+    }
+  };
+
+  const applyPreset = (mode, t, h) => {
+    setStorageMode(mode);
+    setTempC(t);
+    setHumidity(h);
+  };
+
+  const nutrition = result
+    ? getDynamicNutrition(result.fruit, result.freshnessScore)
+    : null;
+  const isSpoiled = shelfLife?.status === "discard";
+
+  const statusMeta = {
+    safe: {
+      pill: "pill-green",
+      bg: "#f0fdf4",
+      border: "#bbf7d0",
+      title: "Safe to Eat Raw",
+      desc: "This fruit looks fresh, nutritious, and safe to enjoy directly.",
+      icon: <CheckCircle2 size={20} color="#16a34a" />,
+    },
+    smoothie: {
+      pill: "pill-amber",
+      bg: "#fffbeb",
+      border: "#fde68a",
+      title: "Use Soon (Cook or Smoothie)",
+      desc: nutrition?.smoothieTip || "Best used soon in smoothies, baking, or cooking.",
+      icon: <AlertTriangle size={20} color="#d97706" className="pulse-icon" />,
+    },
+    discard: {
+      pill: "pill-red",
+      bg: "#fef2f2",
+      border: "#fca5a5",
+      title: "Not Safe to Eat — Discard Immediately",
+      desc: "Visible spoilage detected. Eating spoiled fruit can harm your health.",
+      icon: <XCircle size={20} color="#dc2626" className="pulse-icon" />,
+    },
+  };
+
+  return (
+    <div className="app-shell">
+      {/* Clean Consumer Header */}
+      <header className="header">
+        <div className="brand">
+          <div className="brand-logo">
+            <Leaf size={22} />
+          </div>
+          <div>
+            <h1>Freshness Clock</h1>
+            <p>Check how fresh your fruit is, how long it will last &amp; if it is safe to eat</p>
+          </div>
+        </div>
+
+        <span className={`pill ${backendOnline ? "pill-green" : "pill-amber"}`}>
+          <span className={backendOnline ? "pulse-icon" : ""}>●</span>
+          {backendOnline ? "Live AI Ready" : "Offline Mode"}
+        </span>
+      </header>
+
+      {/* Main Single-Screen Layout */}
+      <main className="main-grid">
+        {/* Left Column: Photo Upload & Storage Selector */}
+        <section className="card">
+          <div className="section-head">
+            <div>
+              <h2>1. Upload a Fruit Photo</h2>
+              <p>Upload a clear photo of an Apple, Banana, or Orange</p>
+            </div>
+            {imageUrl && (
+              <button type="button" className="btn btn-outline" onClick={handleReset}>
+                <RotateCcw size={14} /> New Scan
+              </button>
+            )}
+          </div>
+
+          <div
+            className="upload-box"
+            onClick={() => fileInputRef.current?.click()}
+            onDragOver={(e) => e.preventDefault()}
+            onDrop={(e) => {
+              e.preventDefault();
+              handleFileChange(e.dataTransfer.files[0]);
+            }}
+          >
+            <Upload size={28} color="#16a34a" style={{ marginBottom: 6 }} />
+            <div style={{ fontWeight: 600, fontSize: "0.95rem" }}>
+              Click to upload or drag photo here
+            </div>
+            <div style={{ fontSize: "0.78rem", color: "#5c6b60", marginTop: 3 }}>
+              Supports fresh, ripening, or spoiled fruit photos (JPG, PNG, WEBP)
+            </div>
+            <input
+              ref={fileInputRef}
+              type="file"
+              accept="image/*"
+              hidden
+              onChange={(e) => handleFileChange(e.target.files[0])}
+            />
+          </div>
+
+          {imageUrl && (
+            <div className="preview-grid animate-in">
+              <div className="preview-card">
+                <img ref={imgRef} src={imageUrl} alt="Uploaded fruit" onLoad={runAnalysis} />
+                <div className="preview-caption">Your Photo</div>
+              </div>
+              <div className="preview-card">
+                <canvas ref={heatmapRef} />
+                <div className="preview-caption">
+                  Spot Check (red = bruised or aging areas)
+                </div>
+              </div>
+            </div>
+          )}
+
+          {/* Storage Place Selector */}
+          <div className="storage-box">
+            <div className="section-head" style={{ marginBottom: 8 }}>
+              <div>
+                <h2>2. Where Will You Store It?</h2>
+                <p>
+                  Food spoils faster in warm rooms and lasts longer in the fridge. Pick a place
+                  to update the remaining time live.
+                </p>
+              </div>
+            </div>
+
+            <div className="preset-grid">
+              <button
+                type="button"
+                className={`preset-btn ${storageMode === "fridge" ? "active" : ""}`}
+                onClick={() => applyPreset("fridge", 4, 60)}
+              >
+                <strong>🧊 Fridge (4°C)</strong>
+                <span>Lasts the longest</span>
+              </button>
+              <button
+                type="button"
+                className={`preset-btn ${storageMode === "ac" ? "active" : ""}`}
+                onClick={() => applyPreset("ac", 22, 55)}
+              >
+                <strong>❄️ AC Room (22°C)</strong>
+                <span>Moderate life</span>
+              </button>
+              <button
+                type="button"
+                className={`preset-btn ${storageMode === "room" ? "active" : ""}`}
+                onClick={() => applyPreset("room", 30, 75)}
+              >
+                <strong>☀️ Counter (30°C)</strong>
+                <span>Spoils fastest</span>
+              </button>
+            </div>
+
+            <div className="slider-item">
+              <label>
+                <span>
+                  <Thermometer size={14} style={{ verticalAlign: "middle" }} /> Temperature
+                </span>
+                <strong>{tempC}°C</strong>
+              </label>
+              <input
+                type="range"
+                min="0"
+                max="40"
+                value={tempC}
+                onChange={(e) => {
+                  setStorageMode("custom");
+                  setTempC(Number(e.target.value));
+                }}
+              />
+            </div>
+
+            <div className="slider-item">
+              <label>
+                <span>
+                  <Droplets size={14} style={{ verticalAlign: "middle" }} /> Humidity
+                </span>
+                <strong>{humidity}%</strong>
+              </label>
+              <input
+                type="range"
+                min="30"
+                max="95"
+                value={humidity}
+                onChange={(e) => {
+                  setStorageMode("custom");
+                  setHumidity(Number(e.target.value));
+                }}
+              />
+            </div>
+          </div>
+        </section>
+
+        {/* Right Column: Results, Health Alerts & Collapsible Nutrition */}
+        <section className={`card ${isSpoiled ? "card-spoiled" : ""}`}>
+          <div className="section-head">
+            <div>
+              <h2>3. Freshness &amp; Health Report</h2>
+              <p>Shelf-life countdown, food safety guidance &amp; nutrient breakdown</p>
+            </div>
+            {shelfLife && (
+              <span className={`pill ${statusMeta[shelfLife.status].pill}`}>
+                {isSpoiled ? "Spoiled" : shelfLife.status === "smoothie" ? "Ripening" : "Fresh"}
+              </span>
+            )}
+          </div>
+
+          {!result || !shelfLife ? (
+            <div className="empty-state">
+              <Clock
+                size={38}
+                color="#16a34a"
+                className={analyzing ? "spin-icon" : ""}
+                style={{ marginBottom: 10 }}
+              />
+              <h3>{analyzing ? "Analyzing your photo..." : "Waiting for a fruit photo"}</h3>
+              <p>
+                Upload an Apple, Banana, or Orange photo on the left to check its freshness,
+                remaining shelf-life, safety alerts, and nutritional benefits.
+              </p>
+            </div>
+          ) : (
+            <div className="animate-in">
+              {/* Top 3 Key Metric Tiles */}
+              <div className="summary-row">
+                <div className={`metric-tile ${isSpoiled ? "spoiled-tile" : ""}`}>
+                  <div className="m-label">Identified Fruit</div>
+                  <div className="m-value">
+                    {nutrition.emoji} {result.fruit}
+                  </div>
+                </div>
+
+                <div className={`metric-tile ${isSpoiled ? "spoiled-tile" : ""}`}>
+                  <div className="m-label">Freshness Score</div>
+                  <div
+                    className="m-value"
+                    style={{ color: isSpoiled ? "#dc2626" : "inherit" }}
+                  >
+                    {result.freshnessScore}%
+                  </div>
+                  <div className="bar-track">
+                    <div
+                      className="bar-fill"
+                      style={{
+                        width: `${result.freshnessScore}%`,
+                        background:
+                          result.freshnessScore >= 75
+                            ? "#16a34a"
+                            : result.freshnessScore >= 40
+                            ? "#d97706"
+                            : "#dc2626",
+                      }}
+                    />
+                  </div>
+                </div>
+
+                <div className={`metric-tile ${isSpoiled ? "spoiled-tile" : ""}`}>
+                  <div className="m-label">Time Left ({tempC}°C)</div>
+                  <div
+                    className="m-value"
+                    style={{ color: isSpoiled ? "#dc2626" : "#0284c7" }}
+                  >
+                    {shelfLife.label}
+                  </div>
+                </div>
+              </div>
+
+              {/* Primary Safety Decision Banner */}
+              <div
+                className="advice-banner"
+                style={{
+                  background: statusMeta[shelfLife.status].bg,
+                  border: `1px solid ${statusMeta[shelfLife.status].border}`,
+                }}
+              >
+                <div style={{ flexShrink: 0, marginTop: 2 }}>
+                  {statusMeta[shelfLife.status].icon}
+                </div>
+                <div>
+                  <strong style={{ display: "block", marginBottom: 3 }}>
+                    {statusMeta[shelfLife.status].title}
+                  </strong>
+                  <p style={{ color: "#374151" }}>{statusMeta[shelfLife.status].desc}</p>
+                </div>
+              </div>
+
+              {/* Detailed Health Risk Alert (for Spoiled) OR Storage Tip (for Fresh/Ripening) */}
+              {isSpoiled ? (
+                <div
+                  className="advice-banner"
+                  style={{
+                    background: "#fff1f2",
+                    border: "1px solid #fecdd3",
+                    color: "#9f1239",
+                  }}
+                >
+                  <ShieldAlert size={20} style={{ flexShrink: 0, marginTop: 2 }} />
+                  <div>
+                    <strong style={{ display: "block", marginBottom: 3 }}>
+                      Health Risk &amp; Disease Warning
+                    </strong>
+                    <p>{nutrition.spoilageRisk}</p>
+                  </div>
+                </div>
+              ) : (
+                <div
+                  className="advice-banner"
+                  style={{
+                    background: "#f0f9ff",
+                    border: "1px solid #bae6fd",
+                    color: "#0c4a6e",
+                  }}
+                >
+                  <Sparkles size={18} style={{ flexShrink: 0, marginTop: 2 }} />
+                  <div>
+                    <strong style={{ display: "block", marginBottom: 2 }}>
+                      Best Storage Tip
+                    </strong>
+                    <p>{nutrition.storageTip}</p>
+                  </div>
+                </div>
+              )}
+
+              {/* Collapsible Button ONLY when Spoiled */}
+              {isSpoiled && (
+                <button
+                  type="button"
+                  className="collapse-toggle"
+                  onClick={() => setShowRefNutrition((prev) => !prev)}
+                >
+                  <span style={{ display: "inline-flex", alignItems: "center", gap: 7 }}>
+                    <Info size={16} />
+                    {showRefNutrition
+                      ? `Hide Fresh ${result.fruit} Reference Nutrition`
+                      : `View What Nutrients a Fresh ${result.fruit} Normally Provides`}
+                  </span>
+                  {showRefNutrition ? <ChevronUp size={18} /> : <ChevronDown size={18} />}
+                </button>
+              )}
+
+              {/* Nutrition & Benefits Breakdown */}
+              {(!isSpoiled || showRefNutrition) && (
+                <div className={`nutri-box animate-in ${isSpoiled ? "reference-mode" : ""}`}>
+                  <div style={{ display: "flex", alignItems: "center", gap: 6, marginBottom: 4 }}>
+                    <HeartPulse size={17} color={isSpoiled ? "#6b7280" : "#16a34a"} />
+                    <h3 style={{ fontSize: "0.95rem" }}>
+                      {isSpoiled
+                        ? `Reference Nutrition (If this ${result.fruit} were fresh)`
+                        : `Nutrition & Health Benefits (per 100g)`}
+                    </h3>
+                  </div>
+
+                  {isSpoiled ? (
+                    <p style={{ fontSize: "0.8rem", color: "#b91c1c", marginBottom: 8 }}>
+                      ⚠️ This {result.fruit.toLowerCase()} is spoiled and unsafe to eat. These
+                      values only show what nutrients a <strong>fresh {result.fruit.toLowerCase()}</strong>{" "}
+                      would normally give you.
+                    </p>
+                  ) : (
+                    <p style={{ fontSize: "0.78rem", color: "#5c6b60" }}>
+                      Vitamin C and sugar adjust based on ripeness, along with how each nutrient
+                      helps your body.
+                    </p>
+                  )}
+
+                  <div className="nutri-grid">
+                    <div className="nutri-card">
+                      <div className="nutri-card-top">
+                        <span>
+                          <Flame size={14} color="#d97706" /> Calories
+                        </span>
+                        <strong>{nutrition.calories} kcal</strong>
+                      </div>
+                      <div className="nutri-role">Natural daily energy source</div>
+                    </div>
+
+                    <div className="nutri-card">
+                      <div className="nutri-card-top">
+                        <span>Carbs / Fiber</span>
+                        <strong>
+                          {nutrition.carbs} / {nutrition.fiber}
+                        </strong>
+                      </div>
+                      <div className="nutri-role">Supports healthy digestion</div>
+                    </div>
+
+                    <div className="nutri-card">
+                      <div className="nutri-card-top">
+                        <span>Vitamin C</span>
+                        <strong style={{ color: isSpoiled ? "#6b7280" : "#15803d" }}>
+                          {nutrition.dynamicVitaminC}
+                        </strong>
+                      </div>
+                      <div className="nutri-role">Boosts immunity &amp; skin health</div>
+                    </div>
+
+                    <div className="nutri-card">
+                      <div className="nutri-card-top">
+                        <span>Natural Sugar</span>
+                        <strong style={{ color: isSpoiled ? "#6b7280" : "#d97706" }}>
+                          {nutrition.dynamicSugar}
+                        </strong>
+                      </div>
+                      <div className="nutri-role">Quick fruit energy (fructose)</div>
+                    </div>
+
+                    {nutrition.minerals.map((m) => (
+                      <div className="nutri-card" key={m.name}>
+                        <div className="nutri-card-top">
+                          <span>{m.name}</span>
+                          <strong>{m.value}</strong>
+                        </div>
+                        <div className="nutri-role">{m.role}</div>
+                      </div>
+                    ))}
+
+                    <div className="nutri-card">
+                      <div className="nutri-card-top">
+                        <span>Key Vitamins</span>
+                        <strong>{nutrition.vitamins.slice(0, 2).join(", ")}</strong>
+                      </div>
+                      <div className="nutri-role">Essential daily micronutrients</div>
+                    </div>
+                  </div>
+
+                  {nutrition.sugarAlert && (
+                    <div
+                      className="advice-banner"
+                      style={{
+                        marginTop: 12,
+                        marginBottom: 0,
+                        background: "#fffbeb",
+                        border: "1px solid #fde68a",
+                        color: "#92400e",
+                      }}
+                    >
+                      <AlertTriangle size={18} style={{ flexShrink: 0 }} />
+                      <span>{nutrition.sugarAlert}</span>
+                    </div>
+                  )}
+                </div>
+              )}
+            </div>
+          )}
+        </section>
+      </main>
+
+      {/* Compact Recent Scan History Strip */}
+      {history.length > 0 && (
+        <section className="card history-card animate-in">
+          <div className="section-head" style={{ marginBottom: 10 }}>
+            <div style={{ display: "flex", alignItems: "center", gap: 8 }}>
+              <History size={18} color="#16a34a" />
+              <h2>Recent Scans</h2>
+            </div>
+            <button
+              type="button"
+              className="btn btn-outline"
+              onClick={() => setHistory([])}
+            >
+              <Trash2 size={14} /> Clear
+            </button>
+          </div>
+
+          <div className="history-list">
+            {history.map((item) => (
+              <div className="history-item" key={item.id}>
+                <img src={item.thumb} alt={item.fruit} className="history-thumb" />
+                <div style={{ flex: 1, minWidth: 0 }}>
+                  <div style={{ fontWeight: 600, fontSize: "0.88rem" }}>
+                    {item.fruit} • {item.freshnessScore}%
+                  </div>
+                  <div style={{ fontSize: "0.75rem", color: "#5c6b60" }}>
+                    {item.label} • {item.time}
+                  </div>
+                </div>
+                <span className={`pill ${statusMeta[item.status].pill}`}>
+                  {item.status === "discard"
+                    ? "Spoiled"
+                    : item.status === "smoothie"
+                    ? "Soon"
+                    : "Fresh"}
+                </span>
+              </div>
+            ))}
+          </div>
+        </section>
+      )}
+    </div>
+  );
+}
