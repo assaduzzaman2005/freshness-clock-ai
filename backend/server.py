@@ -31,8 +31,10 @@ cnn_model = tf.keras.models.load_model(
 )
 rf_regressor = joblib.load(os.path.join(MODELS_DIR, "shelf_life_rf.pkl"))
 
-YOLO_PATH = os.path.join(MODELS_DIR, "yolov8n.pt")
-yolo_model = YOLO(YOLO_PATH if os.path.exists(YOLO_PATH) else "yolov8n.pt")
+YOLO_PATH = os.path.join(MODELS_DIR, "yolov8s.pt")
+if not os.path.exists(YOLO_PATH):
+    YOLO_PATH = os.path.join(MODELS_DIR, "yolov8n.pt")
+yolo_model = YOLO(YOLO_PATH if os.path.exists(YOLO_PATH) else "yolov8s.pt")
 YOLO_FRUIT_CLASSES = {46: "Banana", 47: "Apple", 49: "Orange"}
 
 # Sub-layers for real Grad-CAM attention heatmap
@@ -111,8 +113,11 @@ def detect_fruits_yolo(pil_img: Image.Image):
     res = yolo_model.predict(
         pil_img,
         classes=[46, 47, 49],
-        conf=0.15,
-        iou=0.45,
+        conf=0.14,
+        iou=0.55,
+        imgsz=960,
+        max_det=30,
+        agnostic_nms=True,
         device="cpu",
         verbose=False,
     )[0]
@@ -160,16 +165,35 @@ def detect_fruits_yolo(pil_img: Image.Image):
             if all(box_iou(cand, d["box"]) < 0.25 for d in dets):
                 dets.append({"box": cand, "yolo_fruit": None, "yolo_conf": 0.0})
 
-    # Remove nested duplicate sub-boxes (e.g., a tiny box inside a banana bunch box)
+    # Step A: Drop outer group/bunch wrapper boxes that enclose 2+ individual fruits
+    # (e.g., a big box around an entire banana bunch or orange cluster)
+    areas = [(d["box"][2] - d["box"][0]) * (d["box"][3] - d["box"][1]) for d in dets]
+    drop_indices = set()
+    for i, big in enumerate(dets):
+        children = [
+            j for j, small in enumerate(dets)
+            if j != i
+            and areas[j] < areas[i] * 0.80
+            and box_containment(small["box"], big["box"]) >= 0.65
+        ]
+        if len(children) >= 2:
+            drop_indices.add(i)
+
+    dets = [d for i, d in enumerate(dets) if i not in drop_indices]
+
+    # Step B: Remove single redundant nested sub-boxes on the same fruit (only 1 child)
     dets.sort(key=lambda d: (d["box"][2] - d["box"][0]) * (d["box"][3] - d["box"][1]), reverse=True)
     filtered = []
     for d in dets:
-        is_nested = any(
-            box_containment(d["box"], kept["box"]) >= 0.72
-            and (d["yolo_fruit"] == kept["yolo_fruit"] or d["yolo_fruit"] is None)
+        is_dup = any(
+            box_iou(d["box"], kept["box"]) >= 0.55
+            or (
+                box_containment(d["box"], kept["box"]) >= 0.78
+                and (d["yolo_fruit"] == kept["yolo_fruit"] or d["yolo_fruit"] is None)
+            )
             for kept in filtered
         )
-        if not is_nested:
+        if not is_dup:
             filtered.append(d)
 
     # Keep up to 24 fruits, sorted in clean reading order (row-by-row, left-to-right)
@@ -346,7 +370,7 @@ def classify_fruit_crop(probs: np.ndarray, temp_c: float, humidity: float, yolo_
 
 @app.get("/health")
 def health():
-    return {"status": "ok", "classes": CLASS_NAMES, "detector": "YOLOv8n"}
+    return {"status": "ok", "classes": CLASS_NAMES, "detector": os.path.basename(YOLO_PATH)}
 
 
 @app.post("/predict")
