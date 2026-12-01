@@ -188,6 +188,36 @@ export default function App() {
             )}
           </div>
 
+          {/* Supported Fruits Visual Guide */}
+          <div className="supported-fruits" aria-label="Supported fruits">
+            <span className="fruit-chip">
+              <svg width="20" height="20" viewBox="0 0 24 24" fill="none" aria-hidden="true">
+                <path d="M12 6c0-2 1.5-3.5 3.5-4" stroke="#65a30d" strokeWidth="1.8" strokeLinecap="round" />
+                <path d="M12.5 5.5c1.5-1.5 4-1.5 5-0.5-1 1.8-3 2.5-5 1.5z" fill="#22c55e" />
+                <path d="M12 7c-2.8-1.4-6.5.4-6.5 4.6 0 4.6 3.1 9.4 6.5 9.4s6.5-4.8 6.5-9.4C18.5 7.4 14.8 5.6 12 7z" fill="#ef4444" />
+                <ellipse cx="9.2" cy="11.2" rx="1.2" ry="2.2" fill="#fca5a5" opacity="0.65" />
+              </svg>
+              Apple
+            </span>
+            <span className="fruit-chip">
+              <svg width="20" height="20" viewBox="0 0 24 24" fill="none" aria-hidden="true">
+                <path d="M17.5 4.5c.8 4.8-1.8 10.6-7.6 13.4-2.1 1-4.3 1.1-5.9.5 1.8 2.4 6.2 2.8 10.4.6 4.7-2.5 7.1-7.8 5.2-13.5l-2.1-1z" fill="#facc15" stroke="#ca8a04" strokeWidth="1.2" strokeLinejoin="round" />
+                <path d="M17.2 4.2l1.8-1.2" stroke="#854d0e" strokeWidth="2" strokeLinecap="round" />
+              </svg>
+              Banana
+            </span>
+            <span className="fruit-chip">
+              <svg width="20" height="20" viewBox="0 0 24 24" fill="none" aria-hidden="true">
+                <circle cx="12" cy="13" r="7.5" fill="#f97316" />
+                <path d="M12 5.5c1.2-1.8 3.2-2.2 4.5-1.5-.8 1.6-2.5 2.4-4.5 1.5z" fill="#22c55e" />
+                <circle cx="9.5" cy="11" r="1.4" fill="#fed7aa" opacity="0.7" />
+                <circle cx="15" cy="15" r="0.6" fill="#c2410c" opacity="0.6" />
+                <circle cx="13.5" cy="17" r="0.6" fill="#c2410c" opacity="0.6" />
+              </svg>
+              Orange
+            </span>
+          </div>
+
           <div
             className="upload-box"
             onClick={() => fileInputRef.current?.click()}

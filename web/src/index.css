@@ -205,6 +205,26 @@ h1, h2, h3 {
 }
 
 /* Upload Zone */
+.supported-fruits {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin-bottom: 12px;
+}
+
+.fruit-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  padding: 6px 12px;
+  background: var(--surface-soft);
+  border: 1px solid var(--border);
+  border-radius: 999px;
+  font-size: 0.8rem;
+  font-weight: 600;
+  color: var(--text);
+}
+
 .upload-box {
   border: 2px dashed #cbd5cb;
   border-radius: 14px;
