@@ -333,6 +333,13 @@ async def predict(
             item = classify_fruit_crop(p, temp_c, humidity, det["yolo_fruit"], det["yolo_conf"])
             item.pop("_target_idx", None)
             item["index"] = idx
+            bx1, by1, bx2, by2 = det["box"]
+            item["boxPct"] = {
+                "x": round((bx1 / w) * 100.0, 2),
+                "y": round((by1 / h) * 100.0, 2),
+                "w": round(((bx2 - bx1) / w) * 100.0, 2),
+                "h": round(((by2 - by1) / h) * 100.0, 2),
+            }
             items.append(item)
             items_with_boxes.append((det["box"], item))
 

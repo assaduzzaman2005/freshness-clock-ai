@@ -15,6 +15,8 @@ import {
   Flame,
   History,
   Trash2,
+  Maximize2,
+  X,
 } from "lucide-react";
 import {
   checkBackendHealth,
@@ -37,6 +39,9 @@ export default function App() {
   const [selectedIdx, setSelectedIdx] = useState(0);
   const [shelfLife, setShelfLife] = useState(null);
 
+  // Fullscreen Lightbox Modal ('original' | 'detected' | null)
+  const [lightboxView, setLightboxView] = useState(null);
+
   // Recent Scan History
   const [history, setHistory] = useState([]);
 
@@ -52,6 +57,16 @@ export default function App() {
   useEffect(() => {
     checkBackendHealth().then((ok) => setBackendOnline(ok));
   }, []);
+
+  // Close fullscreen modal with Escape key
+  useEffect(() => {
+    if (!lightboxView) return;
+    const onKey = (e) => {
+      if (e.key === "Escape") setLightboxView(null);
+    };
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  }, [lightboxView]);
 
   const activeItem =
     result?.items && result.items.length > 0
@@ -261,18 +276,76 @@ export default function App() {
           {imageUrl && (
             <div className="preview-grid animate-in">
               <div className="preview-card">
-                <img ref={imgRef} src={imageUrl} alt="Uploaded fruit" onLoad={runAnalysis} />
-                <div className="preview-caption">Your Photo</div>
+                <button
+                  type="button"
+                  className="zoom-btn"
+                  title="View full size"
+                  aria-label="Expand original photo"
+                  onClick={() => setLightboxView("original")}
+                >
+                  <Maximize2 size={15} />
+                </button>
+                <div className="preview-media-wrap">
+                  <img
+                    ref={imgRef}
+                    src={imageUrl}
+                    alt="Uploaded fruit"
+                    onLoad={runAnalysis}
+                    onClick={() => setLightboxView("original")}
+                    style={{ cursor: "zoom-in" }}
+                  />
+                </div>
+                <div className="preview-caption">Your Photo (click to zoom)</div>
               </div>
+
               <div className="preview-card">
-                {heatmapUrl ? (
-                  <img src={heatmapUrl} alt="AI Spot Check Grad-CAM" />
-                ) : (
-                  <canvas ref={heatmapRef} />
+                {heatmapUrl && (
+                  <button
+                    type="button"
+                    className="zoom-btn"
+                    title="View detection full size"
+                    aria-label="Expand detection photo"
+                    onClick={() => setLightboxView("detected")}
+                  >
+                    <Maximize2 size={15} />
+                  </button>
                 )}
+                <div className="preview-media-wrap">
+                  {heatmapUrl ? (
+                    <>
+                      <img
+                        src={heatmapUrl}
+                        alt="AI Spot Check & Multi-Fruit Detection"
+                        onClick={() => !isMulti && setLightboxView("detected")}
+                        style={{ cursor: isMulti ? "default" : "zoom-in" }}
+                      />
+                      {isMulti &&
+                        result.items.map((item, idx) =>
+                          item.boxPct ? (
+                            <button
+                              key={item.index}
+                              type="button"
+                              className={`fruit-hotspot ${selectedIdx === idx ? "active" : ""}`}
+                              title={`Select #${item.index} ${item.fruit} (${item.freshnessScore}%)`}
+                              aria-label={`Select #${item.index} ${item.fruit}`}
+                              onClick={() => setSelectedIdx(idx)}
+                              style={{
+                                left: `${item.boxPct.x}%`,
+                                top: `${item.boxPct.y}%`,
+                                width: `${item.boxPct.w}%`,
+                                height: `${item.boxPct.h}%`,
+                              }}
+                            />
+                          ) : null
+                        )}
+                    </>
+                  ) : (
+                    <canvas ref={heatmapRef} />
+                  )}
+                </div>
                 <div className="preview-caption">
                   {isMulti
-                    ? `Multi-Fruit Scan (${result.items.length} items detected)`
+                    ? `Multi-Fruit Scan (${result.items.length} items — click a fruit or expand)`
                     : "Spot Check (red = bruised or aging areas on fruit)"}
                 </div>
               </div>
@@ -679,6 +752,91 @@ export default function App() {
             ))}
           </div>
         </section>
+      )}
+      {/* Fullscreen Image Lightbox Modal */}
+      {lightboxView && imageUrl && (
+        <div
+          className="lightbox-backdrop"
+          role="dialog"
+          aria-modal="true"
+          onClick={() => setLightboxView(null)}
+        >
+          <div className="lightbox-modal" onClick={(e) => e.stopPropagation()}>
+            <div className="lightbox-header">
+              <div className="lightbox-tabs">
+                <button
+                  type="button"
+                  className={`lightbox-tab ${lightboxView === "original" ? "active" : ""}`}
+                  onClick={() => setLightboxView("original")}
+                >
+                  Original Photo
+                </button>
+                {heatmapUrl && (
+                  <button
+                    type="button"
+                    className={`lightbox-tab ${lightboxView === "detected" ? "active" : ""}`}
+                    onClick={() => setLightboxView("detected")}
+                  >
+                    {isMulti ? `AI Detection (${result.items.length} Fruits)` : "AI Spot Check"}
+                  </button>
+                )}
+              </div>
+
+              <button
+                type="button"
+                className="btn btn-outline"
+                onClick={() => setLightboxView(null)}
+                aria-label="Close preview"
+              >
+                <X size={16} /> Close
+              </button>
+            </div>
+
+            <div className="lightbox-body">
+              <div className="preview-media-wrap">
+                <img
+                  src={lightboxView === "detected" && heatmapUrl ? heatmapUrl : imageUrl}
+                  alt={lightboxView === "detected" ? "AI Detection View" : "Original Fruit Photo"}
+                />
+                {lightboxView === "detected" &&
+                  isMulti &&
+                  result.items.map((item, idx) =>
+                    item.boxPct ? (
+                      <button
+                        key={item.index}
+                        type="button"
+                        className={`fruit-hotspot ${selectedIdx === idx ? "active" : ""}`}
+                        title={`#${item.index} ${item.fruit} — ${item.freshnessScore}%`}
+                        onClick={() => setSelectedIdx(idx)}
+                        style={{
+                          left: `${item.boxPct.x}%`,
+                          top: `${item.boxPct.y}%`,
+                          width: `${item.boxPct.w}%`,
+                          height: `${item.boxPct.h}%`,
+                        }}
+                      />
+                    ) : null
+                  )}
+              </div>
+            </div>
+
+            {activeItem && shelfLife && (
+              <div className="lightbox-footer">
+                <div>
+                  <strong>
+                    {isMulti ? `#${activeItem.index} ` : ""}
+                    {nutrition?.emoji} {activeItem.fruit}
+                  </strong>{" "}
+                  — Freshness: <strong>{activeItem.freshnessScore}%</strong> • Time Left (
+                  {tempC}°C): <strong>{shelfLife.label}</strong>
+                </div>
+                <span className={`pill ${statusMeta[shelfLife.status].pill}`}>
+                  {statusMeta[shelfLife.status].title}
+                </span>
+              </div>
+            )}
+          </div>
+        </div>
       )}
     </div>
   );
