@@ -1,0 +1,60 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1100 240" width="1100" height="240">
+  <defs>
+    <linearGradient id="bg" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0%" stop-color="#f0fdf4"/>
+      <stop offset="55%" stop-color="#ffffff"/>
+      <stop offset="100%" stop-color="#ecfdf5"/>
+    </linearGradient>
+    <linearGradient id="accent" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0%" stop-color="#16a34a"/>
+      <stop offset="100%" stop-color="#15803d"/>
+    </linearGradient>
+  </defs>
+
+  <rect width="1100" height="240" rx="22" fill="url(#bg)" stroke="#bbf7d0" stroke-width="2"/>
+
+  <!-- Brand Icon -->
+  <rect x="48" y="64" width="108" height="108" rx="26" fill="url(#accent)"/>
+  <circle cx="102" cy="118" r="32" fill="none" stroke="#ffffff" stroke-width="5"/>
+  <path d="M102 98 v20 l14 10" fill="none" stroke="#ffffff" stroke-width="5" stroke-linecap="round" stroke-linejoin="round"/>
+  <path d="M116 84 c6 -10 18 -12 24 -6 c-4 10 -14 14 -24 6z" fill="#86efac"/>
+
+  <!-- Title & Subtitle -->
+  <text x="184" y="108" font-family="Segoe UI, Inter, Arial, sans-serif" font-size="46" font-weight="800" fill="#14532d">Freshness Clock AI</text>
+  <text x="184" y="146" font-family="Segoe UI, Inter, Arial, sans-serif" font-size="20" font-weight="500" fill="#4b5563">Hybrid CNN (99% Accuracy) + Shelf-Life Regressor + Multi-Fruit Vision</text>
+
+  <!-- Feature Pills -->
+  <g font-family="Segoe UI, Inter, Arial, sans-serif" font-size="14" font-weight="600">
+    <rect x="184" y="166" width="138" height="30" rx="15" fill="#dcfce7" stroke="#86efac"/>
+    <text x="253" y="186" text-anchor="middle" fill="#15803d">Single &amp; Multi-Fruit</text>
+
+    <rect x="334" y="166" width="150" height="30" rx="15" fill="#e0f2fe" stroke="#7dd3fc"/>
+    <text x="409" y="186" text-anchor="middle" fill="#0369a1">Real Grad-CAM XAI</text>
+
+    <rect x="496" y="166" width="164" height="30" rx="15" fill="#fef3c7" stroke="#fcd34d"/>
+    <text x="578" y="186" text-anchor="middle" fill="#b45309">Dynamic Shelf-Life</text>
+
+    <rect x="672" y="166" width="160" height="30" rx="15" fill="#fee2e2" stroke="#fca5a5"/>
+    <text x="752" y="186" text-anchor="middle" fill="#b91c1c">Health Risk Alerts</text>
+  </g>
+
+  <!-- Decorative Fruit Illustrations (Right Side) -->
+  <!-- Apple -->
+  <g transform="translate(882, 72) scale(2.1)">
+    <path d="M12 6c0-2 1.5-3.5 3.5-4" stroke="#65a30d" stroke-width="1.8" stroke-linecap="round" fill="none"/>
+    <path d="M12.5 5.5c1.5-1.5 4-1.5 5-0.5-1 1.8-3 2.5-5 1.5z" fill="#22c55e"/>
+    <path d="M12 7c-2.8-1.4-6.5.4-6.5 4.6 0 4.6 3.1 9.4 6.5 9.4s6.5-4.8 6.5-9.4C18.5 7.4 14.8 5.6 12 7z" fill="#ef4444"/>
+    <ellipse cx="9.2" cy="11.2" rx="1.2" ry="2.2" fill="#fca5a5" opacity="0.65"/>
+  </g>
+  <!-- Banana -->
+  <g transform="translate(950, 118) scale(2.2)">
+    <path d="M17.5 4.5c.8 4.8-1.8 10.6-7.6 13.4-2.1 1-4.3 1.1-5.9.5 1.8 2.4 6.2 2.8 10.4.6 4.7-2.5 7.1-7.8 5.2-13.5l-2.1-1z" fill="#facc15" stroke="#ca8a04" stroke-width="1.2" stroke-linejoin="round"/>
+    <path d="M17.2 4.2l1.8-1.2" stroke="#854d0e" stroke-width="2" stroke-linecap="round"/>
+  </g>
+  <!-- Orange -->
+  <g transform="translate(996, 62) scale(2.1)">
+    <circle cx="12" cy="13" r="7.5" fill="#f97316"/>
+    <path d="M12 5.5c1.2-1.8 3.2-2.2 4.5-1.5-.8 1.6-2.5 2.4-4.5 1.5z" fill="#22c55e"/>
+    <circle cx="9.5" cy="11" r="1.4" fill="#fed7aa" opacity="0.7"/>
+  </g>
+</svg>
