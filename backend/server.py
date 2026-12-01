@@ -340,8 +340,8 @@ def evaluate_peel_and_texture(crop_rgb: np.ndarray, fruit: str):
 
     # Apple: red (including deep crimson), crisp green, or bright yellow vs brown/charcoal rot
     healthy_red = ((fh <= 11) | (fh >= 165)) & (fs >= 65) & (fv >= 65)
-    healthy_yellow_green = (fh >= 22) & (fh <= 80) & (fs >= 55) & (fv >= 125)
-    healthy_blush = (fh > 11) & (fh < 22) & (fs >= 65) & (fs <= 165) & (fv >= 165)
+    healthy_yellow_green = (fh >= 18) & (fh <= 80) & (fs >= 55) & (fv >= 125)
+    healthy_blush = (fh > 11) & (fh < 18) & (fs >= 70) & (fv >= 145)
     healthy = healthy_red | healthy_yellow_green | healthy_blush
 
     black_rot = (fv < 62) & ~(((fh <= 10) | (fh >= 168)) & (fs >= 135))
