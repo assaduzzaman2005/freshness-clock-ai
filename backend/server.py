@@ -59,6 +59,15 @@ def box_iou(a, b) -> float:
     return inter / (area_a + area_b - inter)
 
 
+def box_containment(inner, outer) -> float:
+    """Fraction of `inner` box area that lies inside `outer` box."""
+    ix1, iy1 = max(inner[0], outer[0]), max(inner[1], outer[1])
+    ix2, iy2 = min(inner[2], outer[2]), min(inner[3], outer[3])
+    inter = max(0, ix2 - ix1) * max(0, iy2 - iy1)
+    area_inner = max(1, (inner[2] - inner[0]) * (inner[3] - inner[1]))
+    return inter / area_inner
+
+
 def sort_reading_order(dets):
     """Sorts bounding boxes top-to-bottom by rows, then left-to-right within each row."""
     if not dets:
@@ -134,10 +143,22 @@ def detect_fruits_yolo(pil_img: Image.Image):
             if all(box_iou(cand, d["box"]) < 0.25 for d in dets):
                 dets.append({"box": cand, "yolo_fruit": None, "yolo_conf": 0.0})
 
+    # Remove nested duplicate sub-boxes (e.g., a tiny box inside a banana bunch box)
+    dets.sort(key=lambda d: (d["box"][2] - d["box"][0]) * (d["box"][3] - d["box"][1]), reverse=True)
+    filtered = []
+    for d in dets:
+        is_nested = any(
+            box_containment(d["box"], kept["box"]) >= 0.72
+            and (d["yolo_fruit"] == kept["yolo_fruit"] or d["yolo_fruit"] is None)
+            for kept in filtered
+        )
+        if not is_nested:
+            filtered.append(d)
+
     # Keep up to 24 fruits, sorted in clean reading order (row-by-row, left-to-right)
-    dets.sort(key=lambda d: -d["yolo_conf"])
-    dets = dets[:24]
-    return sort_reading_order(dets)
+    filtered.sort(key=lambda d: -d["yolo_conf"])
+    filtered = filtered[:24]
+    return sort_reading_order(filtered)
 
 
 def draw_multi_fruit_overlay(pil_img: Image.Image, items_with_boxes) -> str:
