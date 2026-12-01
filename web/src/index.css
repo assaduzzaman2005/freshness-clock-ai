@@ -14,6 +14,8 @@
   --red-soft: #fee2e2;
   --blue: #0284c7;
   --blue-soft: #e0f2fe;
+  --radius-lg: clamp(14px, 1.4vw, 20px);
+  --radius-md: 12px;
 }
 
 * {
@@ -22,16 +24,31 @@
   padding: 0;
 }
 
+html,
 body {
+  width: 100%;
+  overflow-x: hidden;
   font-family: "Inter", system-ui, -apple-system, sans-serif;
   background: var(--bg);
   color: var(--text);
   line-height: 1.5;
   -webkit-font-smoothing: antialiased;
+  text-size-adjust: 100%;
 }
 
 h1, h2, h3 {
   font-family: "Space Grotesk", sans-serif;
+}
+
+img,
+canvas {
+  max-width: 100%;
+  display: block;
+}
+
+button,
+input {
+  touch-action: manipulation;
 }
 
 /* Smooth Micro-Animations */
@@ -68,10 +85,12 @@ h1, h2, h3 {
   animation: spinSlow 1.4s linear infinite;
 }
 
+/* Fluid Container (320px phones up to 2560px ultrawide monitors) */
 .app-shell {
-  max-width: 1140px;
+  width: 100%;
+  max-width: 1360px;
   margin: 0 auto;
-  padding: 16px;
+  padding: clamp(10px, 2vw, 26px);
 }
 
 /* Header */
@@ -83,9 +102,9 @@ h1, h2, h3 {
   gap: 12px;
   background: var(--surface);
   border: 1px solid var(--border);
-  border-radius: 18px;
-  padding: 14px 20px;
-  margin-bottom: 18px;
+  border-radius: var(--radius-lg);
+  padding: clamp(12px, 1.5vw, 18px) clamp(14px, 2vw, 22px);
+  margin-bottom: clamp(14px, 1.8vw, 20px);
   box-shadow: 0 2px 10px rgba(24, 34, 27, 0.04);
 }
 
@@ -93,11 +112,13 @@ h1, h2, h3 {
   display: flex;
   align-items: center;
   gap: 12px;
+  min-width: 0;
+  flex: 1 1 240px;
 }
 
 .brand-logo {
-  width: 42px;
-  height: 42px;
+  width: clamp(38px, 3.2vw, 44px);
+  height: clamp(38px, 3.2vw, 44px);
   border-radius: 12px;
   background: var(--green);
   color: #ffffff;
@@ -107,13 +128,13 @@ h1, h2, h3 {
 }
 
 .brand h1 {
-  font-size: 1.25rem;
+  font-size: clamp(1.1rem, 1.8vw, 1.4rem);
   color: var(--text);
   line-height: 1.2;
 }
 
 .brand p {
-  font-size: 0.82rem;
+  font-size: clamp(0.75rem, 1vw, 0.85rem);
   color: var(--muted);
 }
 
@@ -125,6 +146,8 @@ h1, h2, h3 {
   font-weight: 600;
   padding: 5px 12px;
   border-radius: 999px;
+  white-space: nowrap;
+  flex-shrink: 0;
 }
 
 .pill-green { background: var(--green-soft); color: var(--green-text); }
@@ -136,6 +159,7 @@ h1, h2, h3 {
   border: none;
   border-radius: 10px;
   padding: 8px 14px;
+  min-height: 36px;
   font-size: 0.83rem;
   font-weight: 600;
   cursor: pointer;
@@ -144,6 +168,7 @@ h1, h2, h3 {
   justify-content: center;
   gap: 6px;
   transition: all 0.15s ease;
+  white-space: nowrap;
 }
 
 .btn-outline {
@@ -157,27 +182,30 @@ h1, h2, h3 {
   background: var(--surface-soft);
 }
 
-/* Main Unified Layout */
+/* Adaptive Main Layout */
 .main-grid {
   display: grid;
-  grid-template-columns: 1fr 1.18fr;
-  gap: 18px;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1.18fr);
+  gap: clamp(14px, 1.8vw, 22px);
   align-items: start;
-}
-
-@media (max-width: 860px) {
-  .main-grid {
-    grid-template-columns: 1fr;
-  }
 }
 
 .card {
   background: var(--surface);
   border: 1px solid var(--border);
-  border-radius: 18px;
-  padding: 20px;
+  border-radius: var(--radius-lg);
+  padding: clamp(14px, 2vw, 22px);
   box-shadow: 0 2px 10px rgba(24, 34, 27, 0.04);
   transition: border-color 0.25s ease, background 0.25s ease;
+  min-width: 0;
+}
+
+/* Keep upload & storage controls comfortably visible on tall desktop/ultrawide screens */
+@media (min-width: 960px) {
+  .main-grid > .card:first-child {
+    position: sticky;
+    top: 18px;
+  }
 }
 
 .card-spoiled {
@@ -191,20 +219,26 @@ h1, h2, h3 {
   align-items: flex-start;
   gap: 10px;
   margin-bottom: 14px;
+  flex-wrap: wrap;
+}
+
+.section-head > div {
+  min-width: 0;
+  flex: 1 1 180px;
 }
 
 .section-head h2 {
-  font-size: 1.05rem;
+  font-size: clamp(0.98rem, 1.3vw, 1.12rem);
   color: var(--text);
 }
 
 .section-head p {
-  font-size: 0.82rem;
+  font-size: clamp(0.76rem, 0.95vw, 0.84rem);
   color: var(--muted);
   margin-top: 2px;
 }
 
-/* Upload Zone */
+/* Supported Fruit Chips */
 .supported-fruits {
   display: flex;
   flex-wrap: wrap;
@@ -215,20 +249,21 @@ h1, h2, h3 {
 .fruit-chip {
   display: inline-flex;
   align-items: center;
-  gap: 7px;
-  padding: 6px 12px;
+  gap: 6px;
+  padding: 5px 11px;
   background: var(--surface-soft);
   border: 1px solid var(--border);
   border-radius: 999px;
-  font-size: 0.8rem;
+  font-size: 0.79rem;
   font-weight: 600;
   color: var(--text);
 }
 
+/* Upload Zone */
 .upload-box {
   border: 2px dashed #cbd5cb;
   border-radius: 14px;
-  padding: 24px 16px;
+  padding: clamp(18px, 2.2vw, 26px) 14px;
   text-align: center;
   background: var(--surface-soft);
   cursor: pointer;
@@ -243,43 +278,43 @@ h1, h2, h3 {
 
 .preview-grid {
   display: grid;
-  grid-template-columns: 1fr 1fr;
-  gap: 12px;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 10px;
   margin-top: 14px;
-}
-
-@media (max-width: 480px) {
-  .preview-grid {
-    grid-template-columns: 1fr;
-  }
 }
 
 .preview-card {
   border: 1px solid var(--border);
-  border-radius: 12px;
+  border-radius: var(--radius-md);
   padding: 8px;
   background: #ffffff;
   text-align: center;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: space-between;
+  min-width: 0;
 }
 
 .preview-card img,
 .preview-card canvas {
   width: 100%;
-  max-height: 175px;
+  max-height: clamp(150px, 22vh, 230px);
   object-fit: contain;
   border-radius: 8px;
 }
 
 .preview-caption {
-  font-size: 0.74rem;
+  font-size: 0.73rem;
   color: var(--muted);
   margin-top: 6px;
+  line-height: 1.3;
 }
 
 /* Storage Place Selector */
 .storage-box {
   margin-top: 16px;
-  padding: 14px;
+  padding: clamp(12px, 1.4vw, 16px);
   border-radius: 14px;
   background: var(--surface-soft);
   border: 1px solid var(--border);
@@ -287,15 +322,9 @@ h1, h2, h3 {
 
 .preset-grid {
   display: grid;
-  grid-template-columns: repeat(3, 1fr);
+  grid-template-columns: repeat(3, minmax(0, 1fr));
   gap: 8px;
   margin: 10px 0 14px;
-}
-
-@media (max-width: 520px) {
-  .preset-grid {
-    grid-template-columns: 1fr;
-  }
 }
 
 .preset-btn {
@@ -306,17 +335,18 @@ h1, h2, h3 {
   background: var(--surface);
   cursor: pointer;
   transition: 0.15s;
+  min-width: 0;
 }
 
 .preset-btn strong {
   display: block;
-  font-size: 0.82rem;
+  font-size: clamp(0.76rem, 0.9vw, 0.84rem);
   color: var(--text);
 }
 
 .preset-btn span {
   display: block;
-  font-size: 0.72rem;
+  font-size: 0.71rem;
   color: var(--muted);
   margin-top: 2px;
 }
@@ -341,9 +371,10 @@ h1, h2, h3 {
 .slider-item input[type="range"] {
   width: 100%;
   accent-color: var(--green);
+  cursor: pointer;
 }
 
-/* Results */
+/* Multi-Fruit Selector Strip (Scroll-contained for up to 24 fruits) */
 .multi-strip {
   margin-bottom: 14px;
   padding: 12px;
@@ -361,18 +392,31 @@ h1, h2, h3 {
 
 .multi-grid {
   display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(145px, 1fr));
+  grid-template-columns: repeat(auto-fill, minmax(135px, 1fr));
   gap: 8px;
+  max-height: 235px;
+  overflow-y: auto;
+  padding-right: 4px;
+}
+
+.multi-grid::-webkit-scrollbar {
+  width: 6px;
+}
+
+.multi-grid::-webkit-scrollbar-thumb {
+  background: #cbd5cb;
+  border-radius: 999px;
 }
 
 .multi-card {
   text-align: left;
-  padding: 10px 12px;
+  padding: 9px 10px;
   border-radius: 10px;
   border: 1.5px solid var(--border);
   background: #ffffff;
   cursor: pointer;
   transition: all 0.15s ease;
+  min-width: 0;
 }
 
 .multi-card:hover {
@@ -389,34 +433,31 @@ h1, h2, h3 {
   display: flex;
   justify-content: space-between;
   align-items: center;
+  gap: 4px;
   font-weight: 700;
-  font-size: 0.85rem;
-  margin-bottom: 4px;
+  font-size: 0.82rem;
+  margin-bottom: 3px;
 }
 
 .multi-card-sub {
-  font-size: 0.74rem;
+  font-size: 0.72rem;
   color: var(--muted);
 }
 
+/* Summary Metric Tiles */
 .summary-row {
   display: grid;
-  grid-template-columns: repeat(3, 1fr);
+  grid-template-columns: repeat(3, minmax(0, 1fr));
   gap: 10px;
   margin-bottom: 14px;
-}
-
-@media (max-width: 560px) {
-  .summary-row {
-    grid-template-columns: 1fr;
-  }
 }
 
 .metric-tile {
   background: var(--surface-soft);
   border: 1px solid var(--border);
-  border-radius: 12px;
+  border-radius: var(--radius-md);
   padding: 12px;
+  min-width: 0;
 }
 
 .metric-tile.spoiled-tile {
@@ -431,10 +472,11 @@ h1, h2, h3 {
 }
 
 .metric-tile .m-value {
-  font-size: 1.22rem;
+  font-size: clamp(1.05rem, 1.4vw, 1.28rem);
   font-weight: 700;
   font-family: "Space Grotesk", sans-serif;
   margin-top: 3px;
+  word-break: break-word;
 }
 
 .bar-track {
@@ -456,36 +498,15 @@ h1, h2, h3 {
   gap: 11px;
   align-items: flex-start;
   padding: 13px 14px;
-  border-radius: 12px;
+  border-radius: var(--radius-md);
   margin-bottom: 12px;
-  font-size: 0.84rem;
+  font-size: clamp(0.8rem, 0.95vw, 0.86rem);
 }
 
-/* Collapsible Nutrition Toggle (for Spoiled Items) */
-.collapse-toggle {
-  width: 100%;
-  display: flex;
-  justify-content: space-between;
-  align-items: center;
-  padding: 12px 14px;
-  background: #fff7ed;
-  border: 1px dashed #fdba74;
-  border-radius: 12px;
-  color: #9a3412;
-  font-size: 0.85rem;
-  font-weight: 600;
-  cursor: pointer;
-  margin-top: 8px;
-  transition: background 0.15s;
-}
-
-.collapse-toggle:hover {
-  background: #ffedd5;
-}
-
+/* Nutrition Section */
 .nutri-box {
   margin-top: 12px;
-  padding: 14px;
+  padding: clamp(12px, 1.5vw, 16px);
   border-radius: 14px;
   border: 1px solid var(--border);
   background: #fafcf9;
@@ -498,15 +519,9 @@ h1, h2, h3 {
 
 .nutri-grid {
   display: grid;
-  grid-template-columns: repeat(2, 1fr);
+  grid-template-columns: repeat(2, minmax(0, 1fr));
   gap: 10px;
   margin-top: 10px;
-}
-
-@media (max-width: 520px) {
-  .nutri-grid {
-    grid-template-columns: 1fr;
-  }
 }
 
 .nutri-card {
@@ -514,13 +529,15 @@ h1, h2, h3 {
   background: #ffffff;
   border: 1px solid var(--border);
   border-radius: 10px;
+  min-width: 0;
 }
 
 .nutri-card-top {
   display: flex;
   justify-content: space-between;
   align-items: center;
-  font-size: 0.84rem;
+  gap: 6px;
+  font-size: 0.83rem;
 }
 
 .nutri-card-top span {
@@ -538,7 +555,7 @@ h1, h2, h3 {
 
 .empty-state {
   text-align: center;
-  padding: 48px 18px;
+  padding: clamp(32px, 6vw, 56px) 16px;
   color: var(--muted);
   font-size: 0.9rem;
 }
@@ -551,12 +568,12 @@ h1, h2, h3 {
 
 /* Recent Scan History Strip */
 .history-card {
-  margin-top: 18px;
+  margin-top: clamp(14px, 1.8vw, 20px);
 }
 
 .history-list {
   display: grid;
-  grid-template-columns: repeat(auto-fill, minmax(220px, 1fr));
+  grid-template-columns: repeat(auto-fill, minmax(210px, 1fr));
   gap: 10px;
 }
 
@@ -565,11 +582,11 @@ h1, h2, h3 {
   align-items: center;
   gap: 10px;
   padding: 10px;
-  border-radius: 12px;
+  border-radius: var(--radius-md);
   background: var(--surface-soft);
   border: 1px solid var(--border);
-  cursor: pointer;
   transition: 0.15s;
+  min-width: 0;
 }
 
 .history-item:hover {
@@ -583,4 +600,73 @@ h1, h2, h3 {
   border-radius: 8px;
   object-fit: cover;
   flex-shrink: 0;
+}
+
+/* ================= RESPONSIVE BREAKPOINTS ================= */
+
+/* Ultrawide & Large Monitors (>= 1440px) */
+@media (min-width: 1440px) {
+  .app-shell {
+    max-width: 1440px;
+  }
+  .nutri-grid {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+  }
+}
+
+/* Tablets & Compact Laptops (<= 959px) */
+@media (max-width: 959px) {
+  .main-grid {
+    grid-template-columns: 1fr;
+  }
+}
+
+/* Large Phones (<= 600px) */
+@media (max-width: 600px) {
+  .summary-row {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+  .summary-row .metric-tile:last-child {
+    grid-column: 1 / -1;
+  }
+  .nutri-grid {
+    grid-template-columns: 1fr;
+  }
+  .multi-grid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+  .history-list {
+    grid-template-columns: 1fr;
+  }
+}
+
+/* Small Phones (<= 420px: iPhone SE, 360px Android) */
+@media (max-width: 420px) {
+  .preview-grid {
+    grid-template-columns: 1fr;
+  }
+  .preset-grid {
+    grid-template-columns: 1fr;
+  }
+  .summary-row {
+    grid-template-columns: 1fr;
+  }
+  .summary-row .metric-tile:last-child {
+    grid-column: auto;
+  }
+  .multi-grid {
+    grid-template-columns: 1fr;
+  }
+}
+
+/* Touch Devices: Comfortable Tap Targets */
+@media (pointer: coarse) {
+  .btn,
+  .preset-btn,
+  .multi-card {
+    min-height: 44px;
+  }
+  .slider-item input[type="range"] {
+    height: 28px;
+  }
 }
