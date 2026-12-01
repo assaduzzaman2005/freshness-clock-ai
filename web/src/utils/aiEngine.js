@@ -1,6 +1,8 @@
 import { NUTRITION_DB } from "../data/nutritionData";
 
-const API_BASE = import.meta.env.VITE_API_URL || "http://127.0.0.1:8000";
+const API_BASE =
+  import.meta.env.VITE_API_URL ||
+  "https://assaduzzaman2005-freshness-clock-api.hf.space";
 
 /**
  * Checks if the local Python FastAPI backend (real .keras + .pkl models) is running.
