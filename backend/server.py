@@ -111,11 +111,11 @@ def detect_fruits_yolo(pil_img: Image.Image):
             "yolo_conf": conf,
         })
 
-    # Supplement on clean/uniform backgrounds (e.g., white studio grids with shriveled fruits)
+    # Supplement on clean/uniform backgrounds (sample upper borders so bottom watermark bars don't skew std)
     rgb = np.array(pil_img)
-    top_border = np.concatenate([rgb[0, :], rgb[:, 0], rgb[:, -1]], axis=0)
-    bg_med = np.median(top_border, axis=0)
-    bg_std = float(np.mean(np.std(top_border, axis=0)))
+    upper_border = np.concatenate([rgb[0, :], rgb[: h // 2, 0], rgb[: h // 2, -1]], axis=0)
+    bg_med = np.median(upper_border, axis=0)
+    bg_std = float(np.mean(np.std(upper_border, axis=0)))
     if bg_std < 35.0:
         diff = np.linalg.norm(rgb.astype(np.float32) - bg_med.astype(np.float32), axis=-1)
         mask = (diff > 32.0).astype(np.uint8) * 255
