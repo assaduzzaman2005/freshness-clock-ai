@@ -6,12 +6,13 @@ import cv2
 import joblib
 import numpy as np
 import tensorflow as tf
-from PIL import Image, ImageDraw, ImageOps
+from PIL import Image, ImageOps
 from fastapi import FastAPI, File, Form, UploadFile
 from fastapi.middleware.cors import CORSMiddleware
 from pydantic import BaseModel
+from ultralytics import YOLO
 
-# 1. Load Trained Models from ../models
+# 1. Load All 3 Models (YOLOv8 Detector + MobileNetV2 Freshness CNN + Random Forest Regressor)
 MODELS_DIR = os.path.abspath(os.path.join(os.path.dirname(__file__), "..", "models"))
 
 with open(os.path.join(MODELS_DIR, "class_names.json"), "r") as f:
@@ -20,12 +21,16 @@ with open(os.path.join(MODELS_DIR, "class_names.json"), "r") as f:
 cnn_model = tf.keras.models.load_model(os.path.join(MODELS_DIR, "freshness_mobilenetv2.keras"))
 rf_regressor = joblib.load(os.path.join(MODELS_DIR, "shelf_life_rf.pkl"))
 
-# Sub-layers for real Grad-CAM attention heatmap (no retraining required!)
+YOLO_PATH = os.path.join(MODELS_DIR, "yolov8n.pt")
+yolo_model = YOLO(YOLO_PATH if os.path.exists(YOLO_PATH) else "yolov8n.pt")
+YOLO_FRUIT_CLASSES = {46: "Banana", 47: "Apple", 49: "Orange"}
+
+# Sub-layers for real Grad-CAM attention heatmap
 BASE_MODEL = cnn_model.layers[0]
 HEAD_LAYERS = cnn_model.layers[1:]
 
 # 2. Setup FastAPI App
-app = FastAPI(title="Freshness Clock AI Backend")
+app = FastAPI(title="Freshness Clock AI Backend (YOLOv8 + MobileNetV2 + RF)")
 app.add_middleware(
     CORSMiddleware,
     allow_origins=["*"],
@@ -43,67 +48,40 @@ def parse_fruit_name(class_label: str) -> str:
     return "Apple"
 
 
-def make_multiscale_crops(img: Image.Image):
+def detect_fruits_yolo(pil_img: Image.Image):
     """
-    Creates 3 aspect-ratio-preserving center crops (100%, 75%, 60%) so phone
-    photos with hands/backgrounds don't distort the fruit into the wrong class.
+    Stage 1: Uses YOLOv8 to find every Apple, Banana, or Orange in ANY scene
+    (dirt, dense piles, hands, kitchen counters, or studio photos).
+    Returns list of dicts: {box: (x1, y1, x2, y2), yolo_fruit, yolo_conf}.
     """
-    w, h = img.size
-    side = min(w, h)
-    crops, boxes = [], []
+    w, h = pil_img.size
+    res = yolo_model.predict(pil_img, classes=[46, 47, 49], conf=0.20, iou=0.45, verbose=False)[0]
+    dets = []
+    for b in res.boxes:
+        cls_id = int(b.cls[0])
+        conf = float(b.conf[0])
+        x1, y1, x2, y2 = [float(v) for v in b.xyxy[0]]
+        bw, bh = x2 - x1, y2 - y1
+        if bw < 24 or bh < 24:
+            continue
+        pad_x, pad_y = bw * 0.04, bh * 0.04
+        box = (
+            max(0, int(x1 - pad_x)),
+            max(0, int(y1 - pad_y)),
+            min(w, int(x2 + pad_x)),
+            min(h, int(y2 + pad_y)),
+        )
+        dets.append({
+            "box": box,
+            "yolo_fruit": YOLO_FRUIT_CLASSES[cls_id],
+            "yolo_conf": conf,
+        })
 
-    for scale in (1.0, 0.75, 0.60):
-        crop_side = max(32, int(side * scale))
-        left = (w - crop_side) // 2
-        top = (h - crop_side) // 2
-        box = (left, top, left + crop_side, top + crop_side)
-        boxes.append(box)
-        cropped = img.crop(box)
-        resized = cropped.resize((224, 224), Image.Resampling.LANCZOS)
-        crops.append(np.array(resized, dtype=np.float32) / 255.0)
-
-    return np.stack(crops, axis=0), boxes
-
-
-def detect_multi_fruit_boxes(pil_img: Image.Image):
-    """
-    Detects multiple distinct fruits in an image with a clean/uniform background
-    using OpenCV foreground segmentation and connected components.
-    Returns list of (x1, y1, x2, y2) boxes sorted left-to-right.
-    """
-    rgb = np.array(pil_img)
-    h, w = rgb.shape[:2]
-
-    border = np.concatenate([rgb[0, :], rgb[-1, :], rgb[:, 0], rgb[:, -1]], axis=0)
-    bg_med = np.median(border, axis=0)
-    bg_std = float(np.mean(np.std(border, axis=0)))
-
-    # Skip multi-object split on busy/cluttered backgrounds
-    if bg_std > 45.0:
-        return []
-
-    diff = np.linalg.norm(rgb.astype(np.float32) - bg_med.astype(np.float32), axis=-1)
-    mask = (diff > 32.0).astype(np.uint8) * 255
-    kernel = cv2.getStructuringElement(cv2.MORPH_ELLIPSE, (7, 7))
-    mask = cv2.morphologyEx(mask, cv2.MORPH_CLOSE, kernel)
-    mask = cv2.morphologyEx(mask, cv2.MORPH_OPEN, kernel)
-
-    num, _, stats, _ = cv2.connectedComponentsWithStats(mask)
-    min_area = (w * h) * 0.03
-    boxes = []
-    for i in range(1, num):
-        x, y, bw, bh, area = stats[i]
-        if area >= min_area and bw > 30 and bh > 30:
-            pad_x, pad_y = int(bw * 0.06), int(bh * 0.06)
-            boxes.append((
-                max(0, int(x - pad_x)),
-                max(0, int(y - pad_y)),
-                min(w, int(x + bw + pad_x)),
-                min(h, int(y + bh + pad_y)),
-            ))
-
-    boxes.sort(key=lambda b: b[0])
-    return boxes[:6]
+    # Keep top 8 highest-confidence detections, then sort left-to-right for clean numbering
+    dets.sort(key=lambda d: -d["yolo_conf"])
+    dets = dets[:8]
+    dets.sort(key=lambda d: d["box"][0])
+    return dets
 
 
 def draw_multi_fruit_overlay(pil_img: Image.Image, items_with_boxes) -> str:
@@ -113,8 +91,8 @@ def draw_multi_fruit_overlay(pil_img: Image.Image, items_with_boxes) -> str:
     """
     annotated = np.array(pil_img.copy())
     h, w = annotated.shape[:2]
-    thickness = max(2, min(w, h) // 160)
-    font_scale = max(0.45, min(w, h) / 620.0)
+    thickness = max(2, min(w, h) // 170)
+    font_scale = max(0.42, min(w, h) / 680.0)
 
     for idx, (box, item) in enumerate(items_with_boxes, 1):
         x1, y1, x2, y2 = box
@@ -124,7 +102,7 @@ def draw_multi_fruit_overlay(pil_img: Image.Image, items_with_boxes) -> str:
             tag = "Fresh"
         elif score >= 40:
             color = (217, 119, 6)      # Ripening Amber
-            tag = "Use Soon"
+            tag = "Soon"
         else:
             color = (220, 38, 38)      # Spoiled Red
             tag = "Spoiled"
@@ -132,12 +110,12 @@ def draw_multi_fruit_overlay(pil_img: Image.Image, items_with_boxes) -> str:
         cv2.rectangle(annotated, (x1, y1), (x2, y2), color, thickness)
         label = f"#{idx} {item['fruit']} {score}% ({tag})"
         (tw, th), _ = cv2.getTextSize(label, cv2.FONT_HERSHEY_SIMPLEX, font_scale, 2)
-        ly = max(th + 10, y1)
-        cv2.rectangle(annotated, (x1, ly - th - 10), (min(w, x1 + tw + 12), ly), color, -1)
+        ly = max(th + 8, y1)
+        cv2.rectangle(annotated, (x1, ly - th - 8), (min(w, x1 + tw + 10), ly), color, -1)
         cv2.putText(
             annotated,
             label,
-            (x1 + 6, ly - 5),
+            (x1 + 5, ly - 4),
             cv2.FONT_HERSHEY_SIMPLEX,
             font_scale,
             (255, 255, 255),
@@ -146,7 +124,7 @@ def draw_multi_fruit_overlay(pil_img: Image.Image, items_with_boxes) -> str:
         )
 
     out_img = Image.fromarray(annotated)
-    out_img.thumbnail((720, 480), Image.Resampling.LANCZOS)
+    out_img.thumbnail((760, 520), Image.Resampling.LANCZOS)
     buf = io.BytesIO()
     out_img.save(buf, format="PNG")
     b64 = base64.b64encode(buf.getvalue()).decode("ascii")
@@ -155,9 +133,8 @@ def draw_multi_fruit_overlay(pil_img: Image.Image, items_with_boxes) -> str:
 
 def generate_gradcam_data_url(orig_img: Image.Image, crop_tensor: np.ndarray, crop_box, target_idx: int) -> str:
     """
-    Computes real MobileNetV2 Grad-CAM on the focused fruit crop and blends a
-    clean translucent red/orange highlight onto the original aspect-ratio image,
-    leaving the background completely untouched.
+    Computes real MobileNetV2 Grad-CAM locked inside the fruit's bounding box
+    and blends a smooth red highlight onto the original aspect-ratio image.
     """
     x_in = tf.convert_to_tensor(crop_tensor[None, ...], dtype=tf.float32)
     with tf.GradientTape() as tape:
@@ -175,7 +152,7 @@ def generate_gradcam_data_url(orig_img: Image.Image, crop_tensor: np.ndarray, cr
     if cam.max() > 0:
         cam = cam / cam.max()
 
-    cam = np.clip((cam - 0.42) / 0.58, 0.0, 1.0)
+    cam = np.clip((cam - 0.40) / 0.60, 0.0, 1.0)
 
     disp = orig_img.copy()
     disp.thumbnail((360, 360), Image.Resampling.LANCZOS)
@@ -219,36 +196,56 @@ def predict_hours(freshness_score: float, temp_c: float, humidity_pct: float) ->
     return max(0, round(hours))
 
 
-def classify_crop_probs(probs: np.ndarray, temp_c: float, humidity: float):
-    fruit_scores = {"Apple": 0.0, "Banana": 0.0, "Orange": 0.0}
+def classify_fruit_crop(probs: np.ndarray, temp_c: float, humidity: float, yolo_hint: str = None, yolo_conf: float = 0.0):
+    """
+    Combines YOLOv8 real-world fruit identity with MobileNetV2 CNN freshness scoring.
+    """
+    cnn_fruit_scores = {"Apple": 0.0, "Banana": 0.0, "Orange": 0.0}
     for i, c in enumerate(CLASS_NAMES):
-        fruit_scores[parse_fruit_name(c)] += float(probs[i])
-    fruit = max(fruit_scores, key=fruit_scores.get)
+        cnn_fruit_scores[parse_fruit_name(c)] += float(probs[i])
+
+    # Fuse YOLO fruit identity + CNN fruit probability
+    fused = dict(cnn_fruit_scores)
+    if yolo_hint and yolo_hint in fused:
+        weight = 0.75 if yolo_conf >= 0.30 else 0.50
+        for k in fused:
+            fused[k] = (1.0 - weight) * cnn_fruit_scores[k] + (weight if k == yolo_hint else 0.0)
+
+    fruit = max(fused, key=fused.get)
 
     fresh_idx = next(i for i, c in enumerate(CLASS_NAMES) if fruit.lower() in c.lower() and "fresh" in c.lower())
     rotten_idx = next(i for i, c in enumerate(CLASS_NAMES) if fruit.lower() in c.lower() and "rotten" in c.lower())
 
     f_prob = float(probs[fresh_idx])
     r_prob = float(probs[rotten_idx])
-    total = f_prob + r_prob or 1.0
-    freshness_score = int(round((f_prob / total) * 100))
 
-    pred_class = CLASS_NAMES[fresh_idx] if freshness_score >= 50 else CLASS_NAMES[rotten_idx]
-    confidence = round(fruit_scores[fruit] * 100.0, 1)
+    # Also consider overall rotten signal across classes in case extreme rot shifts class probs
+    total_fresh_all = sum(float(probs[i]) for i, c in enumerate(CLASS_NAMES) if "fresh" in c.lower())
+    total_rotten_all = sum(float(probs[i]) for i, c in enumerate(CLASS_NAMES) if "rotten" in c.lower())
+
+    if (f_prob + r_prob) < 0.15:
+        freshness_score = int(round((total_fresh_all / (total_fresh_all + total_rotten_all + 1e-6)) * 100))
+    else:
+        freshness_score = int(round((f_prob / (f_prob + r_prob + 1e-6)) * 100))
+
+    target_idx = fresh_idx if freshness_score >= 50 else rotten_idx
+    pred_class = CLASS_NAMES[target_idx]
+    confidence = round(max(fused[fruit], yolo_conf) * 100.0, 1)
     remaining_hours = predict_hours(freshness_score, temp_c, humidity)
 
     return {
         "fruit": fruit,
         "predictedClass": pred_class,
-        "confidence": confidence,
+        "confidence": min(99.9, confidence),
         "freshnessScore": freshness_score,
         "remainingHours": remaining_hours,
+        "_target_idx": rotten_idx if freshness_score < 75 else fresh_idx,
     }
 
 
 @app.get("/health")
 def health():
-    return {"status": "ok", "classes": CLASS_NAMES}
+    return {"status": "ok", "classes": CLASS_NAMES, "detector": "YOLOv8n"}
 
 
 @app.post("/predict")
@@ -259,29 +256,33 @@ async def predict(
 ):
     img_bytes = await file.read()
     img = ImageOps.exif_transpose(Image.open(io.BytesIO(img_bytes))).convert("RGB")
+    w, h = img.size
 
-    # Check if image contains multiple separate fruits (e.g., 2+ apples/bananas/oranges)
-    multi_boxes = detect_multi_fruit_boxes(img)
-    if len(multi_boxes) >= 2:
+    # Stage 1: YOLOv8 Fruit Detection (handles single fruit, multi-fruit, dirt, piles, hands!)
+    dets = detect_fruits_yolo(img)
+
+    # Case A: 2+ Fruits Detected -> Multi-Fruit Mode with Color-Coded Bounding Boxes
+    if len(dets) >= 2:
         crops = [
-            np.array(img.crop(b).resize((224, 224), Image.Resampling.LANCZOS), dtype=np.float32) / 255.0
-            for b in multi_boxes
+            np.array(img.crop(d["box"]).resize((224, 224), Image.Resampling.LANCZOS), dtype=np.float32) / 255.0
+            for d in dets
         ]
         batch = np.stack(crops, axis=0)
         all_probs = cnn_model.predict(batch, verbose=0)
 
         items = []
         items_with_boxes = []
-        for idx, (box, p) in enumerate(zip(multi_boxes, all_probs), 1):
-            item = classify_crop_probs(p, temp_c, humidity)
+        for idx, (det, p) in enumerate(zip(dets, all_probs), 1):
+            item = classify_fruit_crop(p, temp_c, humidity, det["yolo_fruit"], det["yolo_conf"])
+            item.pop("_target_idx", None)
             item["index"] = idx
             items.append(item)
-            items_with_boxes.append((box, item))
+            items_with_boxes.append((det["box"], item))
 
         annotated_url = draw_multi_fruit_overlay(img, items_with_boxes)
         primary = items[0]
         return {
-            "mode": "Local Trained AI (.keras + .pkl)",
+            "mode": "YOLOv8 + MobileNetV2 + Random Forest",
             "isMultiFruit": True,
             "items": items,
             "fruit": primary["fruit"],
@@ -292,50 +293,47 @@ async def predict(
             "heatmapUrl": annotated_url,
         }
 
-    # Single-Fruit Mode: Multi-Scale Center-Crop TTA + Real Grad-CAM
-    batch, boxes = make_multiscale_crops(img)
-    all_probs = cnn_model.predict(batch, verbose=0)
+    # Case B: Exactly 1 Fruit Detected by YOLOv8 -> Locked Fruit Crop + Real Grad-CAM
+    if len(dets) == 1:
+        det = dets[0]
+        crop_arr = np.array(
+            img.crop(det["box"]).resize((224, 224), Image.Resampling.LANCZOS),
+            dtype=np.float32,
+        ) / 255.0
+        probs = cnn_model.predict(crop_arr[None, ...], verbose=0)[0]
+        item = classify_fruit_crop(probs, temp_c, humidity, det["yolo_fruit"], det["yolo_conf"])
+        target_idx = item.pop("_target_idx")
+        item["index"] = 1
+        heatmap_url = generate_gradcam_data_url(img, crop_arr, det["box"], target_idx)
 
-    weights = np.array([0.25, 0.35, 0.40], dtype=np.float32)
-    probs = np.tensordot(weights, all_probs, axes=1)
+        return {
+            "mode": "YOLOv8 + MobileNetV2 + Random Forest",
+            "isMultiFruit": False,
+            "items": [item],
+            **item,
+            "heatmapUrl": heatmap_url,
+        }
 
-    fruit_scores = {"Apple": 0.0, "Banana": 0.0, "Orange": 0.0}
-    for i, c in enumerate(CLASS_NAMES):
-        fruit_scores[parse_fruit_name(c)] += float(probs[i])
-    fruit = max(fruit_scores, key=fruit_scores.get)
-
-    fresh_idx = next(i for i, c in enumerate(CLASS_NAMES) if fruit.lower() in c.lower() and "fresh" in c.lower())
-    rotten_idx = next(i for i, c in enumerate(CLASS_NAMES) if fruit.lower() in c.lower() and "rotten" in c.lower())
-
-    avg_fresh = float(probs[fresh_idx])
-    avg_rotten = float(probs[rotten_idx])
-    focused_rotten = float(all_probs[2][rotten_idx])
-
-    effective_rotten = max(avg_rotten, focused_rotten * 0.85)
-    total = avg_fresh + effective_rotten or 1.0
-    freshness_score = int(round((avg_fresh / total) * 100))
-
-    target_idx = fresh_idx if freshness_score >= 50 else rotten_idx
-    pred_class = CLASS_NAMES[target_idx]
-    confidence = round(fruit_scores[fruit] * 100.0, 1)
-
-    heatmap_url = generate_gradcam_data_url(img, batch[2], boxes[2], rotten_idx if freshness_score < 75 else fresh_idx)
-    remaining_hours = predict_hours(freshness_score, temp_c, humidity)
-
-    single_item = {
-        "index": 1,
-        "fruit": fruit,
-        "predictedClass": pred_class,
-        "confidence": confidence,
-        "freshnessScore": freshness_score,
-        "remainingHours": remaining_hours,
-    }
+    # Case C: Fallback (extreme close-up where YOLO detects 0 boxes) -> Center Crop + Grad-CAM
+    side = min(w, h)
+    crop_side = max(32, int(side * 0.75))
+    left, top = (w - crop_side) // 2, (h - crop_side) // 2
+    box = (left, top, left + crop_side, top + crop_side)
+    crop_arr = np.array(
+        img.crop(box).resize((224, 224), Image.Resampling.LANCZOS),
+        dtype=np.float32,
+    ) / 255.0
+    probs = cnn_model.predict(crop_arr[None, ...], verbose=0)[0]
+    item = classify_fruit_crop(probs, temp_c, humidity)
+    target_idx = item.pop("_target_idx")
+    item["index"] = 1
+    heatmap_url = generate_gradcam_data_url(img, crop_arr, box, target_idx)
 
     return {
-        "mode": "Local Trained AI (.keras + .pkl)",
+        "mode": "MobileNetV2 + Random Forest",
         "isMultiFruit": False,
-        "items": [single_item],
-        **single_item,
+        "items": [item],
+        **item,
         "heatmapUrl": heatmap_url,
     }
 

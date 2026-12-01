@@ -7,3 +7,4 @@ joblib
 pillow
 numpy
 opencv-python
+ultralytics
