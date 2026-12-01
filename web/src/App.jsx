@@ -34,6 +34,7 @@ export default function App() {
   const [heatmapUrl, setHeatmapUrl] = useState(null);
   const [analyzing, setAnalyzing] = useState(false);
   const [result, setResult] = useState(null);
+  const [selectedIdx, setSelectedIdx] = useState(0);
   const [shelfLife, setShelfLife] = useState(null);
 
   // Recent Scan History
@@ -52,17 +53,22 @@ export default function App() {
     checkBackendHealth().then((ok) => setBackendOnline(ok));
   }, []);
 
-  // Re-query Random Forest Regressor whenever storage sliders change
+  const activeItem =
+    result?.items && result.items.length > 0
+      ? result.items[selectedIdx] || result.items[0]
+      : result;
+
+  // Re-query Random Forest Regressor whenever active item or storage sliders change
   useEffect(() => {
-    if (!result) return;
+    if (!activeItem) return;
     let active = true;
-    fetchShelfLifeFromBackend(result.freshnessScore, tempC, humidity).then((sl) => {
+    fetchShelfLifeFromBackend(activeItem.freshnessScore, tempC, humidity).then((sl) => {
       if (active) setShelfLife(sl);
     });
     return () => {
       active = false;
     };
-  }, [result, tempC, humidity]);
+  }, [activeItem, tempC, humidity]);
 
   const handleFileChange = (file) => {
     if (!file) return;
@@ -70,6 +76,7 @@ export default function App() {
     setImageUrl(URL.createObjectURL(file));
     setHeatmapUrl(null);
     setResult(null);
+    setSelectedIdx(0);
     setShelfLife(null);
   };
 
@@ -78,6 +85,7 @@ export default function App() {
     setImageUrl(null);
     setHeatmapUrl(null);
     setResult(null);
+    setSelectedIdx(0);
     setShelfLife(null);
     if (fileInputRef.current) fileInputRef.current.value = "";
   };
@@ -93,6 +101,7 @@ export default function App() {
           : await fetchShelfLifeFromBackend(pred.freshnessScore, tempC, humidity);
 
       setResult(pred);
+      setSelectedIdx(0);
       setShelfLife(sl);
 
       if (pred.heatmapUrl) {
@@ -125,10 +134,11 @@ export default function App() {
     setHumidity(h);
   };
 
-  const nutrition = result
-    ? getDynamicNutrition(result.fruit, result.freshnessScore)
+  const nutrition = activeItem
+    ? getDynamicNutrition(activeItem.fruit, activeItem.freshnessScore)
     : null;
   const isSpoiled = shelfLife?.status === "discard";
+  const isMulti = Boolean(result?.isMultiFruit && result?.items?.length > 1);
 
   const statusMeta = {
     safe: {
@@ -261,7 +271,9 @@ export default function App() {
                   <canvas ref={heatmapRef} />
                 )}
                 <div className="preview-caption">
-                  Spot Check (red = bruised or aging areas on fruit)
+                  {isMulti
+                    ? `Multi-Fruit Scan (${result.items.length} items detected)`
+                    : "Spot Check (red = bruised or aging areas on fruit)"}
                 </div>
               </div>
             </div>
@@ -376,12 +388,57 @@ export default function App() {
             </div>
           ) : (
             <div className="animate-in">
+              {/* Multi-Fruit Interactive Selector (when 2+ fruits are detected) */}
+              {isMulti && (
+                <div className="multi-strip">
+                  <div className="multi-strip-title">
+                    Detected {result.items.length} Fruits — Click any item to inspect details:
+                  </div>
+                  <div className="multi-grid">
+                    {result.items.map((item, idx) => {
+                      const itemStatus =
+                        item.freshnessScore >= 75
+                          ? "pill-green"
+                          : item.freshnessScore >= 40
+                          ? "pill-amber"
+                          : "pill-red";
+                      const itemVerdict =
+                        item.freshnessScore >= 75
+                          ? "Safe to Eat"
+                          : item.freshnessScore >= 40
+                          ? "Use Soon"
+                          : "Do Not Eat";
+                      return (
+                        <button
+                          key={item.index}
+                          type="button"
+                          className={`multi-card ${selectedIdx === idx ? "selected" : ""}`}
+                          onClick={() => setSelectedIdx(idx)}
+                        >
+                          <div className="multi-card-head">
+                            <span>
+                              #{item.index} {item.fruit}
+                            </span>
+                            <span className={`pill ${itemStatus}`} style={{ padding: "2px 8px" }}>
+                              {item.freshnessScore}%
+                            </span>
+                          </div>
+                          <div className="multi-card-sub">{itemVerdict}</div>
+                        </button>
+                      );
+                    })}
+                  </div>
+                </div>
+              )}
+
               {/* Top 3 Key Metric Tiles */}
               <div className="summary-row">
                 <div className={`metric-tile ${isSpoiled ? "spoiled-tile" : ""}`}>
-                  <div className="m-label">Identified Fruit</div>
+                  <div className="m-label">
+                    {isMulti ? `Selected Fruit (#${activeItem.index})` : "Identified Fruit"}
+                  </div>
                   <div className="m-value">
-                    {nutrition.emoji} {result.fruit}
+                    {nutrition.emoji} {activeItem.fruit}
                   </div>
                 </div>
 
@@ -391,17 +448,17 @@ export default function App() {
                     className="m-value"
                     style={{ color: isSpoiled ? "#dc2626" : "inherit" }}
                   >
-                    {result.freshnessScore}%
+                    {activeItem.freshnessScore}%
                   </div>
                   <div className="bar-track">
                     <div
                       className="bar-fill"
                       style={{
-                        width: `${result.freshnessScore}%`,
+                        width: `${activeItem.freshnessScore}%`,
                         background:
-                          result.freshnessScore >= 75
+                          activeItem.freshnessScore >= 75
                             ? "#16a34a"
-                            : result.freshnessScore >= 40
+                            : activeItem.freshnessScore >= 40
                             ? "#d97706"
                             : "#dc2626",
                       }}
@@ -482,16 +539,17 @@ export default function App() {
                     <HeartPulse size={17} color={isSpoiled ? "#6b7280" : "#16a34a"} />
                     <h3 style={{ fontSize: "0.95rem" }}>
                       {isSpoiled
-                        ? `Reference Nutrition (If this ${result.fruit} were fresh)`
+                        ? `Reference Nutrition (If this ${activeItem.fruit} were fresh)`
                         : `Nutrition & Health Benefits (per 100g)`}
                     </h3>
                   </div>
 
                   {isSpoiled ? (
                     <p style={{ fontSize: "0.8rem", color: "#b91c1c", marginBottom: 8 }}>
-                      ⚠️ This {result.fruit.toLowerCase()} is spoiled and unsafe to eat. These
-                      values only show what nutrients a <strong>fresh {result.fruit.toLowerCase()}</strong>{" "}
-                      would normally give you.
+                      ⚠️ This {activeItem.fruit.toLowerCase()} is spoiled and unsafe to eat. These
+                      values only show what nutrients a{" "}
+                      <strong>fresh {activeItem.fruit.toLowerCase()}</strong> would normally give
+                      you.
                     </p>
                   ) : (
                     <p style={{ fontSize: "0.78rem", color: "#5c6b60" }}>
