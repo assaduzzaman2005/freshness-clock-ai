@@ -8,14 +8,11 @@ import {
   Thermometer,
   Droplets,
   Leaf,
-  ChevronDown,
-  ChevronUp,
   HeartPulse,
   ShieldAlert,
   Sparkles,
   RotateCcw,
   Flame,
-  Info,
   History,
   Trash2,
 } from "lucide-react";
@@ -37,9 +34,6 @@ export default function App() {
   const [analyzing, setAnalyzing] = useState(false);
   const [result, setResult] = useState(null);
   const [shelfLife, setShelfLife] = useState(null);
-
-  // Collapsible nutrition for spoiled items (hidden by default when spoiled)
-  const [showRefNutrition, setShowRefNutrition] = useState(false);
 
   // Recent Scan History
   const [history, setHistory] = useState([]);
@@ -75,7 +69,6 @@ export default function App() {
     setImageUrl(URL.createObjectURL(file));
     setResult(null);
     setShelfLife(null);
-    setShowRefNutrition(false);
   };
 
   const handleReset = () => {
@@ -83,7 +76,6 @@ export default function App() {
     setImageUrl(null);
     setResult(null);
     setShelfLife(null);
-    setShowRefNutrition(false);
     if (fileInputRef.current) fileInputRef.current.value = "";
   };
 
@@ -99,8 +91,6 @@ export default function App() {
 
       setResult(pred);
       setShelfLife(sl);
-      // Collapse nutrition by default if the fruit is spoiled
-      setShowRefNutrition(sl.status !== "discard");
 
       if (heatmapRef.current) {
         drawSpoilageHeatmap(imgRef.current, heatmapRef.current);
@@ -447,26 +437,8 @@ export default function App() {
                 </div>
               )}
 
-              {/* Collapsible Button ONLY when Spoiled */}
-              {isSpoiled && (
-                <button
-                  type="button"
-                  className="collapse-toggle"
-                  onClick={() => setShowRefNutrition((prev) => !prev)}
-                >
-                  <span style={{ display: "inline-flex", alignItems: "center", gap: 7 }}>
-                    <Info size={16} />
-                    {showRefNutrition
-                      ? `Hide Fresh ${result.fruit} Reference Nutrition`
-                      : `View What Nutrients a Fresh ${result.fruit} Normally Provides`}
-                  </span>
-                  {showRefNutrition ? <ChevronUp size={18} /> : <ChevronDown size={18} />}
-                </button>
-              )}
-
-              {/* Nutrition & Benefits Breakdown */}
-              {(!isSpoiled || showRefNutrition) && (
-                <div className={`nutri-box animate-in ${isSpoiled ? "reference-mode" : ""}`}>
+              {/* Nutrition & Benefits Breakdown — Always Visible */}
+              <div className={`nutri-box animate-in ${isSpoiled ? "reference-mode" : ""}`}>
                   <div style={{ display: "flex", alignItems: "center", gap: 6, marginBottom: 4 }}>
                     <HeartPulse size={17} color={isSpoiled ? "#6b7280" : "#16a34a"} />
                     <h3 style={{ fontSize: "0.95rem" }}>
@@ -565,7 +537,6 @@ export default function App() {
                     </div>
                   )}
                 </div>
-              )}
             </div>
           )}
         </section>

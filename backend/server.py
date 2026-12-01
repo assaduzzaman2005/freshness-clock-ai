@@ -4,7 +4,7 @@ import os
 import joblib
 import numpy as np
 import tensorflow as tf
-from PIL import Image
+from PIL import Image, ImageOps
 from fastapi import FastAPI, File, Form, UploadFile
 from fastapi.middleware.cors import CORSMiddleware
 from pydantic import BaseModel
@@ -37,6 +37,26 @@ def parse_fruit_name(class_label: str) -> str:
     return "Apple"
 
 
+def make_multiscale_crops(img: Image.Image) -> np.ndarray:
+    """
+    Creates 3 aspect-ratio-preserving center crops (100%, 75%, 60%) so phone
+    photos with hands/backgrounds don't distort the fruit into the wrong class.
+    """
+    w, h = img.size
+    side = min(w, h)
+    crops = []
+
+    for scale in (1.0, 0.75, 0.60):
+        crop_side = max(32, int(side * scale))
+        left = (w - crop_side) // 2
+        top = (h - crop_side) // 2
+        cropped = img.crop((left, top, left + crop_side, top + crop_side))
+        resized = cropped.resize((224, 224), Image.Resampling.LANCZOS)
+        crops.append(np.array(resized, dtype=np.float32) / 255.0)
+
+    return np.stack(crops, axis=0)
+
+
 def predict_hours(freshness_score: float, temp_c: float, humidity_pct: float) -> int:
     if freshness_score < 25:
         return 0
@@ -56,29 +76,38 @@ async def predict(
     temp_c: float = Form(28.0),
     humidity: float = Form(70.0),
 ):
-    # Preprocess image to 224x224 and normalize [0, 1]
     img_bytes = await file.read()
-    img = Image.open(io.BytesIO(img_bytes)).convert("RGB").resize((224, 224))
-    arr = np.expand_dims(np.array(img, dtype=np.float32) / 255.0, axis=0)
+    img = ImageOps.exif_transpose(Image.open(io.BytesIO(img_bytes))).convert("RGB")
 
-    # Model 1: MobileNetV2 CNN Prediction
-    probs = cnn_model.predict(arr, verbose=0)[0]
-    best_idx = int(np.argmax(probs))
-    pred_class = CLASS_NAMES[best_idx]
-    confidence = round(float(probs[best_idx]) * 100.0, 1)
-    fruit = parse_fruit_name(pred_class)
+    # Model 1: Multi-Scale Center-Crop TTA (prevents aspect-ratio distortion)
+    batch = make_multiscale_crops(img)
+    all_probs = cnn_model.predict(batch, verbose=0)  # shape (3, 6)
 
-    # Compute continuous Freshness Score (0-100) from fresh vs rotten probabilities
-    fresh_prob = sum(
-        float(probs[i]) for i, c in enumerate(CLASS_NAMES)
-        if fruit.lower() in c.lower() and "fresh" in c.lower()
-    )
-    rotten_prob = sum(
-        float(probs[i]) for i, c in enumerate(CLASS_NAMES)
-        if fruit.lower() in c.lower() and "rotten" in c.lower()
-    )
-    total = fresh_prob + rotten_prob or 1.0
-    freshness_score = int(round((fresh_prob / total) * 100))
+    # Weighted average favoring focused center crops where the fruit sits
+    weights = np.array([0.25, 0.35, 0.40], dtype=np.float32)
+    probs = np.tensordot(weights, all_probs, axes=1)
+
+    # Determine fruit by summing fresh + rotten probability per fruit
+    fruit_scores = {"Apple": 0.0, "Banana": 0.0, "Orange": 0.0}
+    for i, c in enumerate(CLASS_NAMES):
+        fruit_scores[parse_fruit_name(c)] += float(probs[i])
+    fruit = max(fruit_scores, key=fruit_scores.get)
+
+    # Compute freshness score for the detected fruit
+    # Also check peak rotten signal in the focused 60% crop so localized rot is caught!
+    fresh_idx = next(i for i, c in enumerate(CLASS_NAMES) if fruit.lower() in c.lower() and "fresh" in c.lower())
+    rotten_idx = next(i for i, c in enumerate(CLASS_NAMES) if fruit.lower() in c.lower() and "rotten" in c.lower())
+
+    avg_fresh = float(probs[fresh_idx])
+    avg_rotten = float(probs[rotten_idx])
+    focused_rotten = float(all_probs[2][rotten_idx])
+
+    effective_rotten = max(avg_rotten, focused_rotten * 0.85)
+    total = avg_fresh + effective_rotten or 1.0
+    freshness_score = int(round((avg_fresh / total) * 100))
+
+    pred_class = CLASS_NAMES[fresh_idx] if freshness_score >= 50 else CLASS_NAMES[rotten_idx]
+    confidence = round(fruit_scores[fruit] * 100.0, 1)
 
     # Model 2: Random Forest Shelf-Life Prediction
     remaining_hours = predict_hours(freshness_score, temp_c, humidity)
