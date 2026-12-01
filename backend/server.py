@@ -48,14 +48,48 @@ def parse_fruit_name(class_label: str) -> str:
     return "Apple"
 
 
+def box_iou(a, b) -> float:
+    ix1, iy1 = max(a[0], b[0]), max(a[1], b[1])
+    ix2, iy2 = min(a[2], b[2]), min(a[3], b[3])
+    inter = max(0, ix2 - ix1) * max(0, iy2 - iy1)
+    if inter == 0:
+        return 0.0
+    area_a = max(1, (a[2] - a[0]) * (a[3] - a[1]))
+    area_b = max(1, (b[2] - b[0]) * (b[3] - b[1]))
+    return inter / (area_a + area_b - inter)
+
+
+def sort_reading_order(dets):
+    """Sorts bounding boxes top-to-bottom by rows, then left-to-right within each row."""
+    if not dets:
+        return dets
+    avg_h = float(np.mean([d["box"][3] - d["box"][1] for d in dets]))
+    row_thresh = max(25.0, avg_h * 0.55)
+
+    dets_sorted_y = sorted(dets, key=lambda d: (d["box"][1] + d["box"][3]) / 2.0)
+    rows = []
+    for d in dets_sorted_y:
+        cy = (d["box"][1] + d["box"][3]) / 2.0
+        if not rows or abs(cy - rows[-1]["cy"]) > row_thresh:
+            rows.append({"cy": cy, "items": [d]})
+        else:
+            rows[-1]["items"].append(d)
+            rows[-1]["cy"] = float(np.mean([(x["box"][1] + x["box"][3]) / 2.0 for x in rows[-1]["items"]]))
+
+    ordered = []
+    for r in rows:
+        ordered.extend(sorted(r["items"], key=lambda d: d["box"][0]))
+    return ordered
+
+
 def detect_fruits_yolo(pil_img: Image.Image):
     """
-    Stage 1: Uses YOLOv8 to find every Apple, Banana, or Orange in ANY scene
-    (dirt, dense piles, hands, kitchen counters, or studio photos).
-    Returns list of dicts: {box: (x1, y1, x2, y2), yolo_fruit, yolo_conf}.
+    Stage 1: Uses YOLOv8 to find every Apple, Banana, or Orange in ANY scene.
+    On clean/uniform backgrounds, also supplements any missed extreme-rot fruits
+    via OpenCV connected components (ignoring thin watermark bars).
     """
     w, h = pil_img.size
-    res = yolo_model.predict(pil_img, classes=[46, 47, 49], conf=0.20, iou=0.45, verbose=False)[0]
+    res = yolo_model.predict(pil_img, classes=[46, 47, 49], conf=0.15, iou=0.45, verbose=False)[0]
     dets = []
     for b in res.boxes:
         cls_id = int(b.cls[0])
@@ -77,22 +111,45 @@ def detect_fruits_yolo(pil_img: Image.Image):
             "yolo_conf": conf,
         })
 
-    # Keep top 8 highest-confidence detections, then sort left-to-right for clean numbering
+    # Supplement on clean/uniform backgrounds (e.g., white studio grids with shriveled fruits)
+    rgb = np.array(pil_img)
+    top_border = np.concatenate([rgb[0, :], rgb[:, 0], rgb[:, -1]], axis=0)
+    bg_med = np.median(top_border, axis=0)
+    bg_std = float(np.mean(np.std(top_border, axis=0)))
+    if bg_std < 35.0:
+        diff = np.linalg.norm(rgb.astype(np.float32) - bg_med.astype(np.float32), axis=-1)
+        mask = (diff > 32.0).astype(np.uint8) * 255
+        kernel = cv2.getStructuringElement(cv2.MORPH_ELLIPSE, (7, 7))
+        mask = cv2.morphologyEx(mask, cv2.MORPH_CLOSE, kernel)
+        mask = cv2.morphologyEx(mask, cv2.MORPH_OPEN, kernel)
+        num, _, stats, _ = cv2.connectedComponentsWithStats(mask)
+        min_area = (w * h) * 0.015
+        for i in range(1, num):
+            x, y, bw, bh, area = stats[i]
+            aspect = bw / max(1.0, float(bh))
+            # Skip thin banner/watermark bars (e.g. alamy footer)
+            if area < min_area or bw < 28 or bh < 28 or aspect > 3.5 or aspect < 0.25:
+                continue
+            cand = (max(0, int(x)), max(0, int(y)), min(w, int(x + bw)), min(h, int(y + bh)))
+            if all(box_iou(cand, d["box"]) < 0.25 for d in dets):
+                dets.append({"box": cand, "yolo_fruit": None, "yolo_conf": 0.0})
+
+    # Keep up to 24 fruits, sorted in clean reading order (row-by-row, left-to-right)
     dets.sort(key=lambda d: -d["yolo_conf"])
-    dets = dets[:8]
-    dets.sort(key=lambda d: d["box"][0])
-    return dets
+    dets = dets[:24]
+    return sort_reading_order(dets)
 
 
 def draw_multi_fruit_overlay(pil_img: Image.Image, items_with_boxes) -> str:
     """
-    Draws clean color-coded bounding boxes and numbered labels (#1, #2, ...)
-    for each detected fruit and returns a base64 PNG data URL.
+    Draws clean color-coded bounding boxes and non-overlapping numbered labels.
+    Uses compact '#1', '#2' badges when >4 fruits so labels never overlap.
     """
     annotated = np.array(pil_img.copy())
     h, w = annotated.shape[:2]
-    thickness = max(2, min(w, h) // 170)
-    font_scale = max(0.42, min(w, h) / 680.0)
+    thickness = max(2, min(w, h) // 180)
+    compact = len(items_with_boxes) > 4
+    font_scale = max(0.45, min(w, h) / (580.0 if compact else 680.0))
 
     for idx, (box, item) in enumerate(items_with_boxes, 1):
         x1, y1, x2, y2 = box
@@ -108,9 +165,9 @@ def draw_multi_fruit_overlay(pil_img: Image.Image, items_with_boxes) -> str:
             tag = "Spoiled"
 
         cv2.rectangle(annotated, (x1, y1), (x2, y2), color, thickness)
-        label = f"#{idx} {item['fruit']} {score}% ({tag})"
+        label = f"#{idx}" if compact else f"#{idx} {item['fruit']} {score}% ({tag})"
         (tw, th), _ = cv2.getTextSize(label, cv2.FONT_HERSHEY_SIMPLEX, font_scale, 2)
-        ly = max(th + 8, y1)
+        ly = y1 + th + 8 if compact else max(th + 8, y1)
         cv2.rectangle(annotated, (x1, ly - th - 8), (min(w, x1 + tw + 10), ly), color, -1)
         cv2.putText(
             annotated,
@@ -124,7 +181,7 @@ def draw_multi_fruit_overlay(pil_img: Image.Image, items_with_boxes) -> str:
         )
 
     out_img = Image.fromarray(annotated)
-    out_img.thumbnail((760, 520), Image.Resampling.LANCZOS)
+    out_img.thumbnail((760, 560), Image.Resampling.LANCZOS)
     buf = io.BytesIO()
     out_img.save(buf, format="PNG")
     b64 = base64.b64encode(buf.getvalue()).decode("ascii")
