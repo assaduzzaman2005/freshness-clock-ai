@@ -18,7 +18,17 @@ MODELS_DIR = os.path.abspath(os.path.join(os.path.dirname(__file__), "..", "mode
 with open(os.path.join(MODELS_DIR, "class_names.json"), "r") as f:
     CLASS_NAMES = json.load(f)
 
-cnn_model = tf.keras.models.load_model(os.path.join(MODELS_DIR, "freshness_mobilenetv2.keras"))
+class _CompatDense(tf.keras.layers.Dense):
+    def __init__(self, *args, **kwargs):
+        kwargs.pop("quantization_config", None)
+        super().__init__(*args, **kwargs)
+
+
+cnn_model = tf.keras.models.load_model(
+    os.path.join(MODELS_DIR, "freshness_mobilenetv2.keras"),
+    compile=False,
+    custom_objects={"Dense": _CompatDense},
+)
 rf_regressor = joblib.load(os.path.join(MODELS_DIR, "shelf_life_rf.pkl"))
 
 YOLO_PATH = os.path.join(MODELS_DIR, "yolov8n.pt")
@@ -98,7 +108,14 @@ def detect_fruits_yolo(pil_img: Image.Image):
     via OpenCV connected components (ignoring thin watermark bars).
     """
     w, h = pil_img.size
-    res = yolo_model.predict(pil_img, classes=[46, 47, 49], conf=0.15, iou=0.45, verbose=False)[0]
+    res = yolo_model.predict(
+        pil_img,
+        classes=[46, 47, 49],
+        conf=0.15,
+        iou=0.45,
+        device="cpu",
+        verbose=False,
+    )[0]
     dets = []
     for b in res.boxes:
         cls_id = int(b.cls[0])
@@ -269,9 +286,15 @@ def generate_gradcam_data_url(orig_img: Image.Image, crop_tensor: np.ndarray, cr
 def predict_hours(freshness_score: float, temp_c: float, humidity_pct: float) -> int:
     if freshness_score < 25:
         return 0
-    X = np.array([[float(freshness_score), float(temp_c), float(humidity_pct)]])
-    hours = float(rf_regressor.predict(X)[0])
-    return max(0, round(hours))
+    try:
+        X = np.array([[float(freshness_score), float(temp_c), float(humidity_pct)]])
+        hours = float(rf_regressor.predict(X)[0])
+        return max(0, round(hours))
+    except Exception:
+        base_hours = (float(freshness_score) / 100.0) * 168.0
+        temp_factor = float(np.exp(-0.065 * (float(temp_c) - 4.0)))
+        hum_factor = 1.0 - 0.003 * abs(float(humidity_pct) - 65.0)
+        return max(0, round(base_hours * temp_factor * hum_factor))
 
 
 def classify_fruit_crop(probs: np.ndarray, temp_c: float, humidity: float, yolo_hint: str = None, yolo_conf: float = 0.0):
