@@ -1,6 +1,7 @@
 # Freshness Clock AI
 
 > **Smart Fruit Freshness, Shelf-Life Countdown & Food Safety Intelligence**  
+> **Live Web App:** https://freshness-clock-ai.vercel.app  
 > A hybrid Machine Learning & Deep Learning system combining **MobileNetV2 Transfer Learning (99% Test Accuracy)** with a **Random Forest Shelf-Life Regressor** and a bright, responsive **React Web Application**.
 
 ---
