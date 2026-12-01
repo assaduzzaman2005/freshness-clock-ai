@@ -398,16 +398,16 @@ def classify_fruit_crop(
     # 1. Hard Food-Safety Veto: Severe rot/charcoal/mold/shriveling can NEVER be masked by CNN hallucination!
     if peel_score < 38.0 or rot_signal >= 0.52:
         freshness_score = int(round(min(cnn_score, peel_score)))
-    # 1b. Strong CNN rotten conviction (< 15%) when peel isn't pristine (< 82%) -> Spoiled!
-    elif cnn_score < 15.0 and (bg_is_light or peel_score < 76.0):
+    # 1b. Genuine CNN rotten conviction on the matched fruit (only when peel isn't clean)
+    elif (f_prob + r_prob) >= 0.40 and cnn_score < 15.0 and peel_score < 72.0:
         freshness_score = int(round(0.75 * cnn_score + 0.25 * min(peel_score, 45.0)))
-    # 2. Moderate aging/wrinkling/wormholes/brown spots -> cap in Ripening or Spoiled band
+    # 2. Clean vibrant smooth fruit -> Fresh!
+    elif peel_score >= 82.0 and rot_signal < 0.24:
+        freshness_score = int(round(max(cnn_score, 0.15 * cnn_score + 0.85 * peel_score)))
+    # 3. Moderate aging/wrinkling/wormholes/brown spots -> Ripening or Spoiled band
     elif peel_score < 72.0 or rot_signal >= 0.28:
-        blended = 0.40 * cnn_score + 0.60 * peel_score
+        blended = 0.35 * cnn_score + 0.65 * peel_score
         freshness_score = int(round(min(blended, 70.0)))
-    # 3. Clean vibrant smooth fruit (override dark-shadow CNN false-rotten, or clean blush apple)
-    elif peel_score >= 86.0 and rot_signal < 0.22:
-        freshness_score = int(round(0.15 * cnn_score + 0.85 * peel_score))
     elif not bg_is_light and peel_score >= 76.0 and rot_signal < 0.26 and cnn_score < 65.0:
         freshness_score = int(round(0.20 * cnn_score + 0.80 * peel_score))
     else:
