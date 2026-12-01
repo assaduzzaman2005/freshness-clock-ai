@@ -4,66 +4,70 @@
 
 <p align="center">
   <a href="https://freshness-clock-ai.vercel.app">
-    <img src="https://img.shields.io/badge/Live%20Demo-Vercel-16a34a?style=for-the-badge&logo=vercel&logoColor=white" alt="Live Demo" />
+    <img src="https://img.shields.io/badge/Live%20Web%20App-Vercel-16a34a?style=for-the-badge&logo=vercel&logoColor=white" alt="Live Web App" />
+  </a>
+  <a href="https://assaduzzaman2005-freshness-clock-api.hf.space/health">
+    <img src="https://img.shields.io/badge/24%2F7%20Cloud%20API-Hugging%20Face-FFD21E?style=for-the-badge&logo=huggingface&logoColor=black" alt="Cloud API" />
   </a>
   <img src="https://img.shields.io/badge/CNN%20Test%20Accuracy-99%25-15803d?style=for-the-badge" alt="99% Test Accuracy" />
+  <img src="https://img.shields.io/badge/YOLOv8s%20%2B%20SAHI-Multi--Fruit%20Detection-00B4D8?style=for-the-badge" alt="YOLOv8s + SAHI" />
   <img src="https://img.shields.io/badge/TensorFlow-MobileNetV2-FF6F00?style=for-the-badge&logo=tensorflow&logoColor=white" alt="TensorFlow" />
   <img src="https://img.shields.io/badge/Scikit--Learn-Random%20Forest-F7931E?style=for-the-badge&logo=scikitlearn&logoColor=white" alt="Scikit-Learn" />
-  <img src="https://img.shields.io/badge/FastAPI-Backend-009688?style=for-the-badge&logo=fastapi&logoColor=white" alt="FastAPI" />
-  <img src="https://img.shields.io/badge/React%20%2B%20Vite-Frontend-0284c7?style=for-the-badge&logo=react&logoColor=white" alt="React + Vite" />
-  <img src="https://img.shields.io/badge/YOLOv8-Object%20Detection-00FFFF?style=for-the-badge" alt="YOLOv8" />
-  <img src="https://img.shields.io/badge/OpenCV-Vision-5C3EE8?style=for-the-badge&logo=opencv&logoColor=white" alt="OpenCV" />
+  <img src="https://img.shields.io/badge/FastAPI%20%2B%20React-Full--Stack-0284c7?style=for-the-badge&logo=react&logoColor=white" alt="FastAPI + React" />
 </p>
 
 ---
 
-## Overview
+## Project Summary
 
-**Freshness Clock AI** is an end-to-end **Hybrid Machine Learning & Deep Learning** web application that analyzes fruit photos to tell you:
+**Freshness Clock AI** is a full-stack **3-Model Hybrid AI System** that inspects single or multi-fruit photos (**Apple, Banana, and Orange**) to determine visual freshness, remaining edible shelf-life, food-safety risks, and ripeness-adjusted nutritional value.
 
-1. **What fruit it is** (Single fruit or multiple fruits in one photo)
-2. **How fresh it is** (`0% – 100%` Freshness Score)
-3. **Exactly how long it will last** (Dynamic Shelf-Life Clock based on Fridge / AC Room / Counter temperature & humidity)
-4. **Where spoilage is happening** (Real **MobileNetV2 Grad-CAM** or **Color-Coded Multi-Fruit Bounding Boxes**)
-5. **Whether it is safe to eat** (3-tier food safety verdict + disease/toxin risk warnings + zero-waste recipe ideas)
-6. **What nutrients it provides** (Dynamic Vitamin C decay, rising sugar alerts, calories, minerals, and health benefits)
+- **Live Web Application (Mobile & Desktop):** https://freshness-clock-ai.vercel.app
+- **24/7 Cloud Inference API (Hugging Face Spaces):** https://assaduzzaman2005-freshness-clock-api.hf.space
+- **Complete 23-Step Training & Analytics Notebook:** [Freshness_Clock_AI_Training.ipynb](Freshness_Clock_AI_Training.ipynb)
 
-> **Live Web App:** https://freshness-clock-ai.vercel.app
+### Core Capabilities
+1. **Single & Multi-Fruit Detection (Up to 30 Fruits per Photo):** Uses high-resolution **YOLOv8s (`960px`) + SAHI `2×2` Overlapping Tiled Scan** with outer bunch-wrapper suppression to detect individual Apples, Bananas, and Oranges even in dense piles, bunches, or cluttered surfaces.
+2. **99%-Accuracy Freshness Scoring + HSV Peel Verification:** Combines our fine-tuned **MobileNetV2 Transfer Learning CNN** (`99%` test accuracy on 2,698 unseen images) with **HSV Peel Health Analysis** so dark studio shadows never cause false spoilage readings on vibrant fruit.
+3. **Spoilage-Only Explainable AI (Grad-CAM):** Computes real `MobileNetV2` Grad-CAM strictly on the `rotten` class—highlighting bruised/decaying areas on aging fruit while keeping clean fresh fruit free of false red marks.
+4. **Interactive Freshness Clock (Shelf-Life Regressor):** A **Random Forest Regressor** recalculates exact remaining hours/days live as you switch between **Fridge (`4°C`)**, **AC Room (`22°C`)**, **Counter (`30°C`)**, or custom Temperature & Humidity sliders.
+5. **Interactive Fullscreen Lightbox & Synced Hotspots:** Expand either the original or AI-annotated image to fullscreen and **click directly on any numbered fruit box (`#1`, `#2`, ...)** to inspect its individual shelf-life, safety verdict, and nutrition.
+6. **3-Tier Food Safety, Disease Warnings & Dynamic Nutrition:** Displays storage tips for fresh fruit, zero-waste smoothie/cooking ideas for ripening fruit, and **toxin/foodborne illness warnings** (with clearly labeled reference nutrition) for spoiled fruit.
 
 ---
 
 ## Visual Output Showcase
 
-| Mode 1: Single Fruit + Real Grad-CAM Spot Check | Mode 2: Multi-Fruit Detection + Per-Fruit Scoring |
+| Mode 1: Single Fruit + Real Grad-CAM Spot Check | Mode 2: Multi-Fruit Detection + Interactive Inspector |
 | :---: | :---: |
 | <img src="assets/demo_single_gradcam.png" alt="Single Fruit Grad-CAM" height="270" /> | <img src="assets/demo_multi_fruit.png" alt="Multi-Fruit Detection" height="270" /> |
-| **Apple (`rottenapples`) — 26% Freshness**<br/>Real `MobileNetV2` Grad-CAM highlights **only the bruised/rotten spot** on the fruit while keeping the dark background untouched. | **3 Fruits Detected Automatically**<br/>`#1 Apple 100% (Fresh)` • `#2 Apple 50% (Use Soon)` • `#3 Apple 0% (Spoiled)`<br/>Click any detected fruit card in the UI to inspect its own clock & nutrition. |
+| **Apple (`rottenapples`) — 26% Freshness**<br/>Real `MobileNetV2` Grad-CAM highlights **only the bruised/rotten spot** on the fruit while keeping the dark background untouched. | **3 Fruits Detected Automatically (`1 Fresh • 1 Use Soon • 1 Spoiled`)**<br/>`#1 Apple 100%` • `#2 Apple 50%` • `#3 Apple 0%`<br/>Click any fruit box on the photo or card list to inspect its own clock & nutrition. |
 
 ---
 
-## System Architecture & Decision Flow
+## End-to-End 3-Model Architecture
 
 ```mermaid
 flowchart TD
-    A["User Uploads Photo (Single or Multiple Fruits)"] --> B["OpenCV Foreground Segmentation"]
-    B -->|"2+ Fruits Detected"| C["Crop Each Fruit (Left to Right)"]
-    B -->|"Single Fruit"| D["Multi-Scale Center-Crop TTA (100%, 75%, 60%)"]
+    A["User Uploads Photo (Mobile / Tablet / Desktop)"] --> B["Stage 1: YOLOv8s (960px) + SAHI 2x2 Tiled Scan"]
+    B -->|"2+ Fruits Found"| C["Drop Outer Bunch Wrappers + Reading-Order Sort"]
+    B -->|"1 Fruit Found"| D["Locked Fruit Bounding Box"]
 
-    C --> E["Model 1: MobileNetV2 CNN (99% Accuracy)"]
+    C --> E["Stage 2: MobileNetV2 CNN (99% Acc) + HSV Peel Health Check"]
     D --> E
 
-    E --> F["Freshness Score (0% - 100%) + Fruit Class"]
-    D --> G["Real Grad-CAM Heatmap (out_relu layer)"]
-    C --> H["Color-Coded Bounding Boxes (#1, #2, #3...)"]
+    E --> F["Per-Fruit Freshness Score (0% - 100%) + Fruit Identity"]
+    D --> G["Spoilage-Only Grad-CAM (out_relu layer)"]
+    C --> H["Color-Coded Clickable Boxes (#1, #2, #3...)"]
 
-    F --> I["Model 2: Random Forest Shelf-Life Regressor"]
-    J["Storage Inputs: Temp (°C) + Humidity (%)"] --> I
+    F --> I["Stage 3: Random Forest Shelf-Life Regressor"]
+    J["Live Storage Sliders: Temp (°C) + Humidity (%)"] --> I
 
-    I --> K["Remaining Shelf-Life (Days / Hours)"]
-    F --> L["3-Tier Safety Engine + Health Risk Warnings"]
-    F --> M["Dynamic Nutrition Engine (Calories, Vitamin C, Sugar, Minerals)"]
+    I --> K["Remaining Shelf-Life Countdown (Days / Hours)"]
+    F --> L["3-Tier Safety Verdict + Disease Risk Warnings"]
+    F --> M["Dynamic Nutrition (Calories, Vitamin C, Sugar, Minerals)"]
 
-    G --> N["Responsive React Web UI (Vercel)"]
+    G --> N["Responsive React Web UI on Vercel (Fullscreen Zoom + Synced Inspector)"]
     H --> N
     K --> N
     L --> N
@@ -74,40 +78,47 @@ flowchart TD
 
 ## What You Can Upload
 
-| Supported Fruits | Supported Stages | Supported Photo Styles |
+| Supported Fruits | Supported Stages | Supported Scenes |
 | :--- | :--- | :--- |
-| **Apple** | Fresh, Ripening/Aging, Bruised, Rotten | Single close-up or hand-held mobile photo |
-| **Banana** | Fresh, Spotted/Overripe, Spoiled | Multiple fruits of the same type at different stages |
-| **Orange** | Fresh, Aging, Moldy/Spoiled | Mixed fruits (Apple + Banana + Orange together) on a clean surface |
+| **Apple** | Fresh, Ripening/Aging, Bruised, Rotten | Close-up or hand-held mobile photos |
+| **Banana** | Fresh Green/Yellow, Spotted/Overripe, Spoiled | Dense market piles, banana bunches, or multi-stage grids |
+| **Orange** | Fresh Whole/Sliced, Aging, Moldy/Spoiled | Mixed fruits on white, dark studio, wooden, or outdoor surfaces |
 
 ---
 
-## Freshness Scoring, Safety Rules & Output Guide
+## Freshness Scoring, Safety Rules & Output Matrix
 
-| Freshness Score | Status Badge | Safety Action | What the UI Displays |
+| Freshness Score | Status Pill | Safety Verdict | What the App Shows |
 | :---: | :---: | :--- | :--- |
-| **75% – 100%** | **Fresh (Green)** | **Safe to Eat Raw** | Full shelf-life countdown, **Best Storage Tip**, and live nutrition with health benefits |
-| **40% – 74%** | **Ripening (Amber)** | **Use Soon (Cook or Smoothie)** | Shorter shelf-life, **Zero-Waste Recipe Tip** (smoothie/baking), and **Rising Sugar Alert** for diabetics |
-| **0% – 39%** | **Spoiled (Red)** | **Not Safe — Discard Immediately** | Red warning card, **Disease & Toxin Risk Warning** (e.g., patulin/mold food poisoning), and clearly labeled **Reference Nutrition** (*what a fresh fruit would normally provide*) |
+| **75% – 100%** | **Fresh (Green)** | **Safe to Eat Raw** | Full shelf-life countdown, clean green Spot Check, **Best Storage Tip**, and live nutrition with health roles |
+| **40% – 74%** | **Ripening (Amber)** | **Use Soon (Cook or Smoothie)** | Shorter shelf-life, **Zero-Waste Recipe Idea** (smoothie/baking), and **Rising Sugar Alert** for diabetics |
+| **0% – 39%** | **Spoiled (Red)** | **Not Safe — Discard Immediately** | Red warning theme, **Health Risk & Disease Warning** (patulin/mold/food poisoning), and **Reference Nutrition** (*what a fresh fruit would normally provide*) |
 
 ---
 
-## How Storage Conditions Change Shelf-Life (Model 2)
+## Storage Environment Impact (Shelf-Life Regressor)
 
-Our **Random Forest Regressor** recalculates remaining shelf-life live as you click presets or drag the Temperature & Humidity sliders:
-
-| Storage Preset | Temperature | Humidity | Shelf-Life Impact |
+| Storage Preset | Temperature | Humidity | Shelf-Life Effect |
 | :--- | :---: | :---: | :--- |
 | **Fridge** | `4°C` | `60%` | **Lasts the longest** (slows microbial & enzymatic decay) |
-| **AC Room** | `22°C` | `55%` | **Moderate shelf-life** (balanced indoor storage) |
-| **Counter** | `30°C` | `75%` | **Spoils fastest** (warm & humid environments accelerate spoilage) |
-| **Custom Sliders** | `0°C – 40°C` | `30% – 95%` | **Real-time Q10 decay prediction** for any climate |
+| **AC Room** | `22°C` | `55%` | **Moderate shelf-life** (comfortable indoor storage) |
+| **Counter** | `30°C` | `75%` | **Spoils fastest** (warm & humid weather accelerates decay) |
+| **Custom Sliders** | `0°C – 40°C` | `30% – 95%` | **Live Q10 spoilage prediction** for any environment |
 
 ---
 
-## Model Evaluation & Datasets
+## 23-Step Colab Notebook Overview
 
-Trained in Google Colab ([Freshness_Clock_AI_Training.ipynb](Freshness_Clock_AI_Training.ipynb)) across **21 modular cells** and evaluated on **2,698 unseen test images**:
+Every part of the AI backend is documented step-by-step in [Freshness_Clock_AI_Training.ipynb](Freshness_Clock_AI_Training.ipynb):
+
+- **Steps 1–4:** Google Drive mount & automated Kaggle dataset ingestion (`13,599` images)
+- **Steps 5–7:** Exploratory Data Analysis (class distribution chart & sample grid)
+- **Steps 8–10:** `80/20` train-validation split, separate `2,698`-image test set & `[0, 1]` normalization
+- **Steps 11–15:** **Model 1 — MobileNetV2 Transfer Learning CNN** training, accuracy/loss curves, Classification Report (`99%` accuracy) & Confusion Matrix
+- **Steps 16–18:** **Model 2 — Random Forest Shelf-Life Regressor** training, `MAE` / $R^2$ evaluation & scatter plot
+- **Steps 19–21:** Dynamic Vitamin C / Sugar calculator, end-to-end sample test & saving `.keras` / `.pkl` models to Google Drive
+- **Step 22:** **Explainable AI (Grad-CAM)** spoilage region visualization
+- **Step 23:** **Multi-Fruit Detection Pipeline (`YOLOv8s + MobileNetV2 + Random Forest`)**
 
 | Class | Precision | Recall | F1-Score | Support |
 | :--- | :---: | :---: | :---: | :---: |
@@ -119,7 +130,7 @@ Trained in Google Colab ([Freshness_Clock_AI_Training.ipynb](Freshness_Clock_AI_
 | `rottenoranges` | 0.98 | 1.00 | 0.99 | 403 |
 | **Overall Accuracy** | **0.99** | **0.99** | **0.99** | **2,698** |
 
-- **Image Dataset (13,599 images):** [Fruits Fresh and Rotten for Classification (Kaggle)](https://www.kaggle.com/datasets/sriramr/fruits-fresh-and-rotten-for-classification)
+- **Primary Dataset:** [Fruits Fresh and Rotten for Classification (Kaggle)](https://www.kaggle.com/datasets/sriramr/fruits-fresh-and-rotten-for-classification)
 - **Nutrition Reference:** [USDA FoodData Central](https://fdc.nal.usda.gov/)
 
 ---
@@ -128,50 +139,43 @@ Trained in Google Colab ([Freshness_Clock_AI_Training.ipynb](Freshness_Clock_AI_
 
 ```text
 freshness-clock-ai/
-├── assets/
-│   ├── banner.svg                      # Custom hero banner
-│   ├── demo_single_gradcam.png         # Real Grad-CAM output sample
-│   └── demo_multi_fruit.png            # Real Multi-Fruit detection sample
-├── Freshness_Clock_AI_Training.ipynb   # 21-step Colab training & analytics notebook
-├── models/                             # Pre-trained saved models (no retraining needed)
+├── assets/                             # Banner & real AI output showcase images
+├── Freshness_Clock_AI_Training.ipynb   # Complete 23-step Colab training & XAI notebook
+├── models/                             # Saved trained weights (no retraining needed)
 │   ├── freshness_mobilenetv2.keras     # Trained MobileNetV2 CNN (99% accuracy)
 │   ├── shelf_life_rf.pkl               # Trained Random Forest Shelf-Life Regressor
+│   ├── yolov8s.pt                      # YOLOv8s multi-fruit object detector
 │   └── class_names.json                # 6 class labels
 ├── backend/
-│   ├── server.py                       # FastAPI server (Multi-Fruit + TTA + Grad-CAM + RF)
-│   └── requirements.txt                # Python dependencies
-└── web/                                # Vercel-ready React + Vite frontend
+│   ├── server.py                       # FastAPI server (YOLOv8s + SAHI + CNN + HSV + Grad-CAM + RF)
+│   └── requirements.txt                # Python backend dependencies
+├── Dockerfile                          # Cloud container definition
+└── web/                                # Responsive React + Vite Web UI (deployed on Vercel)
     ├── src/
-    │   ├── App.jsx                     # Single-screen responsive consumer UI
-    │   ├── index.css                   # Bright theme & micro-animations
-    │   ├── data/nutritionData.js       # Dynamic nutrition, benefits & disease risk DB
-    │   └── utils/aiEngine.js           # Backend connector & offline fallback
+    │   ├── App.jsx                     # Unified UI, Lightbox zoom, clickable fruit boxes & history
+    │   ├── index.css                   # Fluid responsive styles (320px phones to 2K+ monitors)
+    │   ├── data/nutritionData.js       # Nutrient roles, storage tips & disease risk warnings
+    │   └── utils/aiEngine.js           # Cloud API client & offline fallback
     ├── vercel.json
     └── package.json
 ```
 
 ---
 
-## Run Locally (Full Live AI Mode)
+## Run Locally
 
-### 1. Clone the Repository
 ```bash
+# 1. Clone the repository
 git clone https://github.com/assaduzzaman2005/freshness-clock-ai.git
 cd freshness-clock-ai
-```
 
-### 2. Start the AI Backend (FastAPI)
-```bash
+# 2. (Optional) Run the AI backend locally on port 8000
 cd backend
 pip install -r requirements.txt
 uvicorn server:app --host 127.0.0.1 --port 8000
-```
 
-### 3. Start the Web UI (React + Vite)
-```bash
-cd web
+# 3. Run the Web UI (connects to 24/7 Cloud API by default, or set VITE_API_URL=http://127.0.0.1:8000)
+cd ../web
 npm install
 npm run dev
 ```
-
-Open **http://localhost:5173** (or the live Vercel app **https://freshness-clock-ai.vercel.app** while your local backend is running) — the header will display **`● Live AI Ready`**.
