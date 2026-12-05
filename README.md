@@ -1,7 +1,7 @@
 <p align="center">
   <img src="assets/banner.svg" alt="Freshness Clock AI Banner" width="100%" />
 </p>
-
+ 
 <p align="center">
   <a href="https://freshness-clock-ai.vercel.app">
     <img src="https://img.shields.io/badge/Live%20Web%20App-Vercel-16a34a?style=for-the-badge&logo=vercel&logoColor=white" alt="Live Web App" />
