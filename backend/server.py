@@ -50,6 +50,14 @@ app.add_middleware(
 )
 
 
+# def parse_fruit_name(class_label: str) -> str:
+#     low = class_label.lower()
+#     if "banana" in low:
+#         return "Banana"
+#     if "orange" in low:
+#         return "Orange"
+#     return "Apple"
+
 def parse_fruit_name(class_label: str) -> str:
     low = class_label.lower()
     if "banana" in low:
